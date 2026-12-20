@@ -101,7 +101,7 @@ struct HistoryListView: View {
         let visibleItems = visibleItems(from: scoped)
         let visibleIDs = visibleItems.map(\.id)
 
-        Group {
+        VStack(spacing: 0) {
             if pending {
                 ProgressView("正在搜索…").controlSize(.small)
             } else if visibleItems.isEmpty {
@@ -114,14 +114,10 @@ struct HistoryListView: View {
                 }
             } else {
                 historyRows(visibleItems, visibleIDs: visibleIDs)
+                if panel.selection.active { selectionBar(visibleIDs) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if panel.selection.active && !pending {
-                selectionBar(visibleIDs)
-            }
-        }
         .onAppear {
             reconcileSelection(in: visibleIDs)
         }

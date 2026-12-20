@@ -29,14 +29,19 @@ final class HistoryPanelViewState {
     @ObservationIgnored var deleteSelected: ((Set<UUID>, HistoryManager.DeleteConfirmation?) -> HistoryManager.DeleteResult)?
 
     func cancelMultiSelection() {
-        guard selection.active else { return }
+        guard selection.active || deletePrompt != nil else { return }
         deletePrompt = nil
         selection = HistoryMultiSelection()
     }
 
     func removeSelected(confirmed: HistoryManager.DeleteConfirmation? = nil) {
         let ids = selection.ids
-        guard !ids.isEmpty, confirmed == deletePrompt, let deleteSelected else { return }
+        guard confirmed == deletePrompt, let deleteSelected else { return }
+        guard !ids.isEmpty, confirmed == nil || confirmed?.ids == ids else {
+            deletePrompt = nil
+            showNotice("记录已变化，请重新检查。")
+            return
+        }
         deletePrompt = nil
         switch deleteSelected(ids, confirmed) {
         case .confirm(let prompt): deletePrompt = prompt

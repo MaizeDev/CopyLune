@@ -329,3 +329,66 @@ extension PanelRenderTests {
         XCTAssertEqual(state.selectedSection, .history)
     }
 }
+
+extension PanelRenderTests {
+    func testPointerEntryAndFilteredKeyboardDelete() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = AppPreferences(defaults: defaults)
+        prefs.selectFromTrailingEdge = true
+        let db = try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        for i in 0..<14 {
+            let value = i == 0 ? "unrelated" : "match \(i)"
+            db.mainContext.insert(HistoryItem(contentData: Data(value.utf8), contentType: .text))
+        }
+        try db.mainContext.save()
+        let manager = HistoryManager(modelContainer: db)
+        let state = HistoryPanelViewState()
+        state.searchText = "match"
+        state.deleteSelected = { manager.deleteSelection($0, confirmed: $1) }
+        let view = HistoryPanelContentView(viewState: state, preferences: prefs, onDelete: { _ in XCTFail() },
+            onUndoDelete: {}, onTogglePin: { _ in }, onToggleFavorite: { _ in },
+            onChoose: { _, _ in XCTFail(); return false }, onClose: { XCTFail() },
+            onBeginDrag: { _, _, _ in XCTFail(); return false }).environment(manager.store)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 680, height: 620),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        defer { window.contentView = nil }
+        func row(in view: NSView) -> RowMouseTrackingView? {
+            if let row = view as? RowMouseTrackingView { return row }
+            return view.subviews.lazy.compactMap { row(in: $0) }.first
+        }
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(400))
+        for entry in [HistoryMultiSelection.Entry.icon, .trailing, .native] {
+            host.layoutSubtreeIfNeeded()
+            let tracker = try XCTUnwrap(row(in: host))
+            let x = entry == .icon ? 28 : (entry == .trailing ? tracker.bounds.width - 24 : 100)
+            let point = tracker.convert(CGPoint(x: x, y: 29), to: nil)
+            func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: entry == .native ? .command : [],
+                    timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            }
+            tracker.mouseDown(with: try event(.leftMouseDown))
+            tracker.mouseUp(with: try event(.leftMouseUp))
+            XCTAssertEqual(state.selection.entry, entry)
+            XCTAssertEqual(state.selection.ids.count, 1)
+            state.cancelMultiSelection()
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        state.send(.extendSelection(1))
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(state.selection.ids.count, 2)
+        state.send(.selectAll)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(state.selection.ids.count, 13)
+        state.send(.deleteSelection)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(manager.store.rows.count, 1)
+        XCTAssertEqual(state.undoCount, 13)
+        XCTAssertTrue(manager.restore(snapshots: try XCTUnwrap(state.popUndoGroup())))
+        XCTAssertEqual(manager.store.rows.count, 14)
+    }
+}

@@ -96,6 +96,29 @@ final class HistoryPanel: NSPanel {
         false
     }
 
+    // AppKit can route ⌘A/⌘Z to the field editor before sendEvent sees the key down.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, viewState.isListFocused,
+           (firstResponder as? NSTextView)?.hasMarkedText() != true,
+           event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "a" where preferences.nativeMultiSelect:
+                if !event.isARepeat && viewState.deletePrompt == nil && viewState.filePrompt == nil {
+                    viewState.cancelInspection()
+                    viewState.send(.selectAll)
+                }
+                return true
+            case "z" where viewState.undoCount > 0:
+                if !event.isARepeat && !viewState.selection.active && viewState.filePrompt == nil {
+                    performUndoDelete()
+                }
+                return true
+            default: break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown || event.type == .leftMouseDown || event.type == .rightMouseDown {
             viewState.cancelInspection()
@@ -459,6 +482,7 @@ final class HistoryPanel: NSPanel {
     private func configureWindow() {
         title = "剪贴板历史"
         level = .floating
+        acceptsMouseMovedEvents = true
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true

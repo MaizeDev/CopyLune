@@ -27,8 +27,9 @@ Once enabled, recording saves text, rich text, images and file paths on this Mac
 
 - Click the menu bar icon or press `⇧⌘C` to toggle the panel. Drag the search bar to move the panel, or double-click the top edge to center it. Shift-drag to select text in the search field. The history list, App grid, and text and file previews use a slim scrollbar without a track. It fades out after scrolling stops. Move the pointer to the right edge to reveal and drag it.
 - Search by content, filename or source app. Choose **App**, search for an app and click its icon or press Enter to browse its records. Use Back or Esc to return to the grid.
-- Click to preview, double-click to copy and close, or drag an item out. Right-click to copy, pin, favorite, enter multi-select, or delete. In **Preferences → General → Record multi-select**, you can independently try the left app icon, right edge, and keyboard/context-menu entry modes. Multi-select supports click to toggle, Shift range selection, ⌘A select all, and a batch delete bar. Click **收藏** in the category row to limit types, source apps and searches to favorites. Click it again to remove that filter, or click **全部** to reset all filters while keeping your query. Reopening the panel resets the filters. Right-click a record to show or hide the preview until the panel closes.
-- Undo a single or panel batch deletion within 5 seconds using Undo or `⌘Z`; a panel batch is restored as one complete action. Batch cleanup, automatic cleanup and clearing all history cannot be undone.
+- Click to preview, double-click to copy and close, or drag an item out. Right-click to copy, pin, favorite or delete. Click **收藏** in the category row to limit types, source apps and searches to favorites. Click it again to remove that filter, or click **全部** to reset all filters while keeping your query. Reopening the panel resets the filters. Right-click a record to show or hide the preview until the panel closes.
+- In **偏好设置 → 通用 → 记录多选** (Preferences → General → Multi-select), independently enable checkboxes on the app icon or right edge, or keyboard and context-menu selection. With the latter enabled, use `⌘`-click to toggle, `Shift`-click to select a range, or right-click and choose 多选. With list focus, `⇧↑` / `⇧↓` extend the selection and `⌘A` selects the current results. Click a row to toggle it or press `Esc` to exit.
+- Press `Delete` or use the bottom bar to remove selected records. Pins and favorites require confirmation in multi-select. Within 5 seconds, click Undo or press `⌘Z` to restore the last deletion as a group. Selections over 20 items or 64 MiB require confirmation and cannot be undone. Bulk invalid-file cleanup, automatic cleanup and clearing all history cannot be undone.
 
 | Key | Action |
 | --- | --- |
@@ -40,7 +41,7 @@ Once enabled, recording saves text, rich text, images and file paths on this Mac
 | `⌘P` | Pin or unpin the selected item |
 | `⇧⌘F` | Favorite or unfavorite the selected item |
 | `⌘Z` | Undo deletion |
-| `Esc` | Clear search, return to the App grid if applicable, then close the panel |
+| `Esc` | Exit multi-select, clear search, return to the App grid if applicable, then close the panel |
 
 ## Preferences
 
