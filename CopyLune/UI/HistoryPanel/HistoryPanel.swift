@@ -20,7 +20,7 @@ final class HistoryPanel: NSPanel {
     /// 不加这个间隔，面板会被刚关掉又立刻弹出。
     private static let reopenSuppressionInterval: TimeInterval = 0.25
 
-    private let viewState = HistoryPanelViewState()
+    private let viewState = HistoryPanelViewState(isPresented: false)
     private var lastResignHideDate = Date.distantPast
     private var pendingNotice: String?
     private var openingChangeCount = 0

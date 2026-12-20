@@ -57,17 +57,20 @@ final class HistoryStore {
 
         do {
             links.removeAll()
-            let items = try modelContext.fetch(descriptor)
-            // Only pre-index legacy file rows. No blob access on subsequent launches.
-            if !modelContext.hasChanges {
-                for item in items where item.type == .fileURL && HistoryFiles.Index.decode(item.fileCopyIndex) == nil {
+            // Keep the complete row index, but don't retain an array of every model and
+            // its external data while decoding paths and indexing legacy file copies.
+            var loaded: [HistoryRow] = []
+            let canIndexFiles = !modelContext.hasChanges
+            try modelContext.enumerate(descriptor, batchSize: 128, allowEscapingMutations: true) { item in
+                if canIndexFiles, item.type == .fileURL, HistoryFiles.Index.decode(item.fileCopyIndex) == nil {
                     item.fileCopyIndex = HistoryFiles.Index(item.formatsData).encoded
                 }
-                if modelContext.hasChanges {
-                    do { try modelContext.save() } catch { modelContext.rollback() }
-                }
+                loaded.append(indexedRow(item))
             }
-            rows = items.map(indexedRow)
+            rows = loaded
+            if canIndexFiles && modelContext.hasChanges {
+                do { try modelContext.save() } catch { modelContext.rollback() }
+            }
             scheduleBackfill()
             return true
         } catch {

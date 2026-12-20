@@ -11,6 +11,36 @@ final class PanelRenderTests: XCTestCase {
         _ = NSApplication.shared
     }
 
+    func testStartupIndexSpansBatchesAndReopeningReusesIt() async throws {
+        let db = try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        for i in 0..<300 {
+            db.mainContext.insert(HistoryItem(contentData: Data("item \(i)".utf8), contentType: .text,
+                                              timestamp: Date(timeIntervalSince1970: Double(i))))
+        }
+        try db.mainContext.save()
+        let store = HistoryManager(modelContainer: db).store
+        XCTAssertEqual(store.rows.map { Int($0.timestamp.timeIntervalSince1970) }, Array((0..<300).reversed()))
+        let state = HistoryPanelViewState(isPresented: false)
+        let revision = store.revision
+        let view = HistoryPanelContentView(viewState: state, preferences: AppPreferences(), onDelete: { _ in },
+            onUndoDelete: {}, onTogglePin: { _ in }, onToggleFavorite: { _ in },
+            onChoose: { _, _ in false }, onClose: {}, onBeginDrag: { _, _, _ in false }).environment(store)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 680, height: 620),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: view)
+        defer { window.contentView = nil }
+        for _ in 0..<3 {
+            state.noteShown()
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(80))
+            XCTAssertEqual(state.selectedItemID, store.rows.first?.id)
+            state.prepareForNextPresentation()
+            try await Task.sleep(for: .milliseconds(60))
+            XCTAssertNil(state.selectedItemID)
+        }
+        XCTAssertEqual(store.revision, revision)
+    }
+
     func testLinkSearchUsesCompleteTextAcrossBatches() async throws {
         let container = try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let store = HistoryStore(modelContext: container.mainContext)
@@ -173,6 +203,7 @@ final class PanelRenderTests: XCTestCase {
         state.selectCategory(.text)
         try check(panel, size, "dark-favorites")
         state.prepareForNextPresentation()
+        state.noteShown()
         state.selectedTypeFilter = .image
         state.selectedItemID = store.rows.last?.id
         prefs.useGlass = false

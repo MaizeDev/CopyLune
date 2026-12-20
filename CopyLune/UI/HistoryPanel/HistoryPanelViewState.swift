@@ -172,7 +172,14 @@ final class HistoryPanelViewState {
         requestSearchFocus()
     }
 
+    private(set) var isPresented: Bool
+
+    init(isPresented: Bool = true) {
+        self.isPresented = isPresented
+    }
+
     func noteShown() {
+        isPresented = true
         showCount += 1
     }
 
@@ -195,6 +202,7 @@ final class HistoryPanelViewState {
     /// 浮窗关闭时调用，让下一次打开时是一个干净的界面。
     /// 注意：不清除可撤销的删除，它们由自己的计时器过期。
     func prepareForNextPresentation() {
+        isPresented = false
         cancelInspection()
         filePrompt = nil
         dismissedID = nil

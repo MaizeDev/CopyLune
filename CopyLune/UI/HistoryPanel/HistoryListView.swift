@@ -173,16 +173,17 @@ struct HistoryListView: View {
     ) -> some View {
         // 固定每分钟刷新一次相对时间，避免每次列表重绘都新建一个从 `.now`
         // 开始的定时计划，导致“1 分钟前”之类的文字偶尔不刷新。
-        TimelineView(.everyMinute) { context in
+        let shortcuts = Dictionary(uniqueKeysWithValues: zip(visibleIDs.prefix(9), 1...9))
+        return TimelineView(.everyMinute) { context in
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 2) {
-                        ForEach(Array(visibleItems.enumerated()), id: \.element.id) { index, item in
+                        ForEach(visibleItems) { item in
                             HistoryPanelListRow(
                                 item: item,
                                 isSelected: selectedItemID == item.id,
                                 referenceDate: context.date,
-                                shortcutNumber: index < 9 ? index + 1 : nil,
+                                shortcutNumber: shortcuts[item.id],
                                 onSelect: {
                                     selectFromPointer(item)
                                     panel.inspectFile(item, explicit: false)
@@ -263,7 +264,8 @@ struct HistoryListView: View {
     // MARK: - Items
 
     private var scopedItems: [HistoryRow] {
-        store.rows.filter { section.includes($0, type: typeFilter, app: selectedAppBundleID) }
+        if section == .history, typeFilter == .all, selectedAppBundleID == nil { return store.rows }
+        return store.rows.filter { section.includes($0, type: typeFilter, app: selectedAppBundleID) }
     }
 
     private var normalizedSearchQuery: String {

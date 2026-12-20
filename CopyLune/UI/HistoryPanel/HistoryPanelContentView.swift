@@ -63,7 +63,10 @@ struct HistoryPanelContentView: View {
                 )
 
                 SpotlightFilterBar(panel: viewState)
-                if showsGrid {
+                // Hidden windows must not keep rebuilding the list or fetching previews on copy.
+                if !viewState.isPresented {
+                    Spacer()
+                } else if showsGrid {
                     SourceAppGrid()
                 } else {
                     if viewState.selectedTypeFilter == .app {
