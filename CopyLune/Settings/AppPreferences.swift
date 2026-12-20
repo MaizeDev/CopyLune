@@ -60,6 +60,16 @@ final class AppPreferences {
         didSet { defaults.set(previewMode.rawValue, forKey: "previewMode") }
     }
 
+    var selectFromIcon: Bool {
+        didSet { defaults.set(selectFromIcon, forKey: "selectFromIcon") }
+    }
+    var selectFromTrailingEdge: Bool {
+        didSet { defaults.set(selectFromTrailingEdge, forKey: "selectFromTrailingEdge") }
+    }
+    var nativeMultiSelect: Bool {
+        didSet { defaults.set(nativeMultiSelect, forKey: "nativeMultiSelect") }
+    }
+
     var screenshotFolder: URL? {
         didSet { defaults.set(screenshotFolder?.path, forKey: "screenshotFolder") }
     }
@@ -153,6 +163,9 @@ final class AppPreferences {
         self.defaults = defaults
         appIcon = defaults.string(forKey: "appIcon").flatMap(AppIcon.init(rawValue:)) ?? .luneBlue
         useGlass = defaults.object(forKey: "useGlass") as? Bool ?? true
+        selectFromIcon = defaults.object(forKey: "selectFromIcon") as? Bool ?? true
+        selectFromTrailingEdge = defaults.bool(forKey: "selectFromTrailingEdge")
+        nativeMultiSelect = defaults.object(forKey: "nativeMultiSelect") as? Bool ?? true
         previewMode = defaults.string(forKey: "previewMode").flatMap(PanelPreviewMode.init) ?? .automatic
         screenshotFolder = defaults.string(forKey: "screenshotFolder").map { URL(fileURLWithPath: $0) }
         showImagePaths = defaults.object(forKey: "showImagePaths") as? Bool ?? true

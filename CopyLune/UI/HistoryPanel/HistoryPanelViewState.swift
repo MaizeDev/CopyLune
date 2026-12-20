@@ -20,10 +20,38 @@ struct HistoryPanelCommandRequest: Equatable {
 final class HistoryPanelViewState {
 
     private static let undoWindow: Duration = .seconds(5)
-    var searchText = ""
-    var selectedSection = HistoryPanelSection.history
-    var selectedTypeFilter = HistoryPanelTypeFilter.all
-    var selectedAppBundleID: String?
+    var searchText = "" { didSet { if searchText != oldValue { cancelMultiSelection() } } }
+    var selectedSection = HistoryPanelSection.history { didSet { if selectedSection != oldValue { cancelMultiSelection() } } }
+    var selectedTypeFilter = HistoryPanelTypeFilter.all { didSet { if selectedTypeFilter != oldValue { cancelMultiSelection() } } }
+    var selectedAppBundleID: String? { didSet { if selectedAppBundleID != oldValue { cancelMultiSelection() } } }
+    var selection = HistoryMultiSelection()
+    var deletePrompt: HistoryManager.DeleteConfirmation?
+    @ObservationIgnored var deleteSelected: ((Set<UUID>, HistoryManager.DeleteConfirmation?) -> HistoryManager.DeleteResult)?
+
+    func cancelMultiSelection() {
+        guard selection.active else { return }
+        deletePrompt = nil
+        selection = HistoryMultiSelection()
+    }
+
+    func removeSelected(confirmed: HistoryManager.DeleteConfirmation? = nil) {
+        let ids = selection.ids
+        guard !ids.isEmpty, confirmed == deletePrompt, let deleteSelected else { return }
+        deletePrompt = nil
+        switch deleteSelected(ids, confirmed) {
+        case .confirm(let prompt): deletePrompt = prompt
+        case .failed: showNotice("删除失败或记录已变化，请重新检查。")
+        case .deleted(let snapshots):
+            cancelMultiSelection()
+            if snapshots.isEmpty {
+                clearUndoHistory()
+                showNotice("已删除 \(ids.count) 条记录，无法撤销。")
+            } else {
+                offerUndo(for: snapshots)
+            }
+        }
+    }
+
     var selectedItemID: UUID? {
         didSet {
             if oldValue != selectedItemID { cancelInspection(); dismissedID = nil }
@@ -70,7 +98,7 @@ final class HistoryPanelViewState {
     var previewOverride: Bool?
 
     func showsPreview(_ mode: PanelPreviewMode) -> Bool {
-        previewOverride ?? (mode == .always || (mode == .automatic && isListFocused))
+        !selection.active && (previewOverride ?? (mode == .always || (mode == .automatic && isListFocused)))
     }
 
     /// 每次关闭浮窗时更换。
@@ -197,6 +225,7 @@ final class HistoryPanelViewState {
     /// 注意：不清除可撤销的删除，它们由自己的计时器过期。
     func prepareForNextPresentation() {
         isPresented = false
+        cancelMultiSelection()
         cancelInspection()
         filePrompt = nil
         dismissedID = nil

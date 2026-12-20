@@ -117,10 +117,16 @@ struct HistoryListView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if panel.selection.active && !pending {
+                selectionBar(visibleIDs)
+            }
+        }
         .onAppear {
             reconcileSelection(in: visibleIDs)
         }
         .onChange(of: visibleIDs) { old, current in
+            if !pending && panel.selection.active { panel.selection.reconcile(with: current) }
             if !followsTopItem, let selectedItemID, !current.contains(selectedItemID),
                let index = old.firstIndex(of: selectedItemID) {
                 let remaining = Set(current)
@@ -128,6 +134,9 @@ struct HistoryListView: View {
                     ?? old.prefix(index).last(where: remaining.contains)
             }
             reconcileSelection(in: current)
+        }
+        .onChange(of: pending) {
+            if !pending && visibleIDs.isEmpty { panel.cancelMultiSelection() }
         }
         .onChange(of: searchText) {
             // 搜索词变化（输入或清空）后，高亮回到第一条结果。
@@ -158,13 +167,55 @@ struct HistoryListView: View {
                 return
             }
 
-            guard !pending || commandRequest.command == .dismiss else { return }
+            guard panel.deletePrompt == nil, !pending || commandRequest.command == .dismiss else { return }
             handle(commandRequest.command, items: visibleItems)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selectedAppBundleID)
         .task(id: input) {
             await updateSearchMatches(input)
         }
+    }
+
+    private func selectionBar(_ ids: [UUID]) -> some View {
+        let count = panel.selection.ids.count
+        let all = count == ids.count
+        return HStack(spacing: 16) {
+            Button(all ? "取消全选" : "全选") {
+                onFocusList()
+                panel.selection.selectAll(all ? [] : ids)
+            }
+            .buttonStyle(.borderless)
+            Text("已选 \(count) 条").monospacedDigit().foregroundStyle(.secondary)
+            Spacer()
+            Button("取消", action: panel.cancelMultiSelection).buttonStyle(.borderless)
+            Button("删除 \(count) 条", systemImage: "trash", role: .destructive) {
+                removeSelection(in: ids)
+            }
+            .buttonStyle(.borderedProminent).tint(.red).disabled(count == 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .background(.regularMaterial, in: Capsule())
+        .overlay { Capsule().strokeBorder(SpotlightTheme.separator, lineWidth: 0.5) }
+        .padding(.horizontal, 6).padding(.top, 6)
+    }
+
+    private func removeSelection(in ids: [UUID]) {
+        guard panel.selection.ids.isSubset(of: ids) else {
+            panel.selection.reconcile(with: ids)
+            return
+        }
+        panel.removeSelected()
+    }
+
+    private func toggle(_ item: HistoryRow, source: HistoryMultiSelection.Entry,
+                        extend: Bool, ids: [UUID]) {
+        panel.cancelInspection()
+        if extend {
+            panel.selection.extend(from: selectedItemID, to: item.id, in: ids)
+        } else {
+            panel.selection.toggle(item.id, from: source)
+        }
+        selectFromPointer(item)
     }
 
     private func historyRows(
@@ -181,7 +232,12 @@ struct HistoryListView: View {
                         ForEach(visibleItems) { item in
                             HistoryPanelListRow(
                                 item: item,
-                                isSelected: selectedItemID == item.id,
+                                isSelected: panel.selection.active ? panel.selection.ids.contains(item.id) : selectedItemID == item.id,
+                                entry: panel.selection.entry,
+                                isCursor: selectedItemID == item.id,
+                                onToggle: { source, extend in
+                                    toggle(item, source: source, extend: extend, ids: visibleIDs)
+                                },
                                 referenceDate: context.date,
                                 shortcutNumber: shortcuts[item.id],
                                 onSelect: {
@@ -195,43 +251,16 @@ struct HistoryListView: View {
                                 onBeginDrag: onBeginDrag
                             )
                             .contextMenu {
-                                Button("复制", systemImage: "doc.on.clipboard") {
-                                    choose(item, mode: defaultCopyMode)
-                                }
-                                if let url = item.imageURL {
-                                    ImagePathActions(url: url)
-                                }
-                                if item.supportsPlainText {
-                                    Button(defaultCopyMode.alternative.title, systemImage: "textformat") {
-                                        choose(item, mode: alternativeMode(for: item))
+                                if panel.selection.active {
+                                    Button(panel.selection.ids.contains(item.id) ? "取消选中" : "选中") {
+                                        toggle(item, source: .native, extend: false, ids: visibleIDs)
                                     }
-                                }
-                                Divider()
-                                if panel.showsPreview(preferences.previewMode) {
-                                    Button("隐藏预览", systemImage: "sidebar.right") {
-                                        panel.previewOverride = false
-                                    }
+                                    Button("退出多选", action: panel.cancelMultiSelection)
                                 } else {
-                                    Button("显示预览", systemImage: "sidebar.right") {
-                                        selectFromPointer(item)
-                                        panel.previewOverride = true
-                                    }
-                                }
-                                Button(item.isPinned ? "取消固定" : "固定", systemImage: "pin") {
-                                    onTogglePin(item)
-                                }
-                                Button(item.isFavorite ? "取消收藏" : "收藏", systemImage: "star") {
-                                    onToggleFavorite(item)
-                                }
-                                Divider()
-                                Button("删除", systemImage: "trash", role: .destructive) {
-                                    onDelete(item)
+                                    itemMenu(item, ids: visibleIDs)
                                 }
                             }
                             .accessibilityAddTraits(.isButton)
-                            .accessibilityAddTraits(
-                                selectedItemID == item.id ? .isSelected : []
-                            )
                             .id(item.id)
                         }
                     }
@@ -241,23 +270,55 @@ struct HistoryListView: View {
                 }
                 .modifier(PanelScrollIndicator())
                 .onChange(of: selectedItemID) {
-                    guard let selectedItemID else {
-                        return
-                    }
-
-                    // 方向键移动选中项时，只滚动到“刚好可见”，
-                    // 不再每次都把选中项强行滚到屏幕中央，列表不会来回跳。
+                    guard let selectedItemID else { return }
                     proxy.scrollTo(selectedItemID)
                 }
                 .onChange(of: visibleIDs) {
-                    guard followsTopItem,
-                          let selectedItemID else {
-                        return
-                    }
-
+                    guard followsTopItem, let selectedItemID else { return }
                     proxy.scrollTo(selectedItemID, anchor: .top)
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func itemMenu(_ item: HistoryRow, ids: [UUID]) -> some View {
+        if preferences.nativeMultiSelect {
+            Button("多选", systemImage: "checklist") {
+                toggle(item, source: .native, extend: false, ids: ids)
+            }
+            Divider()
+        }
+        Button("复制", systemImage: "doc.on.clipboard") {
+            choose(item, mode: defaultCopyMode)
+        }
+        if let url = item.imageURL {
+            ImagePathActions(url: url)
+        }
+        if item.supportsPlainText {
+            Button(defaultCopyMode.alternative.title, systemImage: "textformat") {
+                choose(item, mode: alternativeMode(for: item))
+            }
+        }
+        Divider()
+        if panel.showsPreview(preferences.previewMode) {
+            Button("隐藏预览", systemImage: "sidebar.right") {
+                panel.previewOverride = false
+            }
+        } else {
+            Button("显示预览", systemImage: "sidebar.right") {
+                selectFromPointer(item)
+                panel.previewOverride = true
+            }
+        }
+        Button(item.isPinned ? "取消固定" : "固定", systemImage: "pin") {
+            onTogglePin(item)
+        }
+        Button(item.isFavorite ? "取消收藏" : "收藏", systemImage: "star") {
+            onToggleFavorite(item)
+        }
+        Divider()
+        Button("删除", systemImage: "trash", role: .destructive) {
+            onDelete(item)
         }
     }
 
@@ -357,7 +418,23 @@ struct HistoryListView: View {
             item.id == selectedItemID
         }
 
+        if panel.selection.active {
+            switch command {
+            case .deleteSelection: removeSelection(in: itemIDs); return
+            case .dismiss: panel.cancelMultiSelection(); return
+            case .chooseSelection, .chooseSelectionAlternative, .togglePin, .toggleFavorite: return
+            default: break
+            }
+        }
         switch command {
+        case .extendSelection(let offset):
+            guard preferences.nativeMultiSelect, isListFocused,
+                  let target = HistorySelection.moving(from: selectedItemID, offset: offset, in: itemIDs) else { return }
+            panel.selection.extend(from: selectedItemID, to: target, in: itemIDs)
+            selectedItemID = target
+        case .selectAll:
+            guard preferences.nativeMultiSelect, isListFocused, !itemIDs.isEmpty else { return }
+            panel.selection.selectAll(itemIDs)
         case .moveSelection(let offset):
             selectedItemID = HistorySelection.moving(
                 from: selectedItemID,

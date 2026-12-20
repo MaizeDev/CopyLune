@@ -197,6 +197,16 @@ final class PanelRenderTests: XCTestCase {
         ).environment(store)
         let size = CGSize(width: 680, height: 620)
         try check(panel, size, "list")
+        for source in [HistoryMultiSelection.Entry.icon, .trailing, .native] {
+            state.selection.toggle(store.rows[1].id, from: source)
+            state.selection.toggle(store.rows[3].id, from: source)
+            try check(panel, size, "multi-\(source)")
+            if source == .native {
+                state.deletePrompt = .init(ids: state.selection.ids, revision: store.revision, protectedCount: 1, canUndo: false)
+                try check(panel, size, "dark-delete-confirmation")
+            }
+            state.cancelMultiSelection()
+        }
         state.searchText = "剪贴板"
         state.toggleFavorites()
         try check(panel, size, "favorites")

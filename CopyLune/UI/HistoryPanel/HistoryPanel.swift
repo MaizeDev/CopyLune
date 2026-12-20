@@ -81,6 +81,9 @@ final class HistoryPanel: NSPanel {
         )
 
         viewState.cleanup = cleanup
+        viewState.deleteSelected = { [weak manager = cleanup.manager] ids, prompt in
+            manager?.deleteSelection(ids, confirmed: prompt) ?? .failed
+        }
         configureWindow()
         configureContent(store: store)
     }
@@ -97,11 +100,13 @@ final class HistoryPanel: NSPanel {
         if event.type == .keyDown || event.type == .leftMouseDown || event.type == .rightMouseDown {
             viewState.cancelInspection()
         }
-        if viewState.filePrompt != nil {
+        if viewState.filePrompt != nil || viewState.deletePrompt != nil {
             if event.type == .keyDown {
                 guard !event.isARepeat else { return }
                 switch event.keyCode {
-                case 53, 36, 76: viewState.dismissPrompt()
+                case 53, 36, 76:
+                    if viewState.deletePrompt != nil { viewState.deletePrompt = nil }
+                    else { viewState.dismissPrompt() }
                 case 48: super.sendEvent(event)
                 case 49 where !(firstResponder is NSTextView): super.sendEvent(event)
                 default: break
@@ -143,14 +148,21 @@ final class HistoryPanel: NSPanel {
                 return
             }
 
-            // 搜索框里有文字时，⌘Z 留给输入框自己撤销输入。
-            if fieldEditor.string.isEmpty,
+            // 列表焦点是逻辑焦点，搜索框的编辑器可能仍是 firstResponder。
+            if !viewState.selection.active, fieldEditor.string.isEmpty || viewState.isListFocused,
                isUndoDeleteShortcut(event),
                performUndoDelete() {
                 return
             }
-        } else if isUndoDeleteShortcut(event),
+        } else if !viewState.selection.active, isUndoDeleteShortcut(event),
                   performUndoDelete() {
+            return
+        }
+
+        if viewState.selection.active, HistoryPanelKeyboard.isEscape(
+            keyCode: event.keyCode, modifierFlags: event.modifierFlags
+        ) {
+            if !event.isARepeat { viewState.cancelMultiSelection() }
             return
         }
 
@@ -184,6 +196,15 @@ final class HistoryPanel: NSPanel {
             viewState.focusSearch()
             super.sendEvent(event)
             return
+        }
+
+        switch command {
+        case .selectAll, .extendSelection:
+            guard !inGrid, preferences.nativeMultiSelect, viewState.isListFocused else {
+                super.sendEvent(event)
+                return
+            }
+        default: break
         }
 
         if appMode, command == .dismiss {

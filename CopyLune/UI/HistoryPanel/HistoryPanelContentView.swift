@@ -87,18 +87,20 @@ struct HistoryPanelContentView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
-                if viewState.undoCount > 0 {
+                if viewState.undoCount > 0 && !viewState.selection.active {
                     UndoDeleteBanner(count: viewState.undoCount, onUndo: onUndoDelete)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 14)
+            .padding(.bottom, viewState.selection.active ? 64 : 14)
         }
-        .disabled(viewState.filePrompt != nil)
-        .accessibilityHidden(viewState.filePrompt != nil)
+        .disabled(viewState.filePrompt != nil || viewState.deletePrompt != nil)
+        .accessibilityHidden(viewState.filePrompt != nil || viewState.deletePrompt != nil)
         .overlay {
-            if let prompt = viewState.filePrompt, let cleanup = viewState.cleanup {
+            if let prompt = viewState.deletePrompt {
+                BatchDeleteDialog(prompt: prompt, panel: viewState)
+            } else if let prompt = viewState.filePrompt, let cleanup = viewState.cleanup {
                 FileCleanupDialog(prompt: prompt, panel: viewState, cleanup: cleanup).id(prompt.id)
             }
         }
@@ -241,6 +243,37 @@ struct HistoryPanelContentView: View {
         case .fileURL: "复制失败：文件可能已被移动或删除。"
         case .image: "复制失败：图片内容可能已损坏。"
         case .text, .rtf, .unknown: "复制失败：内容可能已失效。"
+        }
+    }
+}
+
+private struct BatchDeleteDialog: View {
+    let prompt: HistoryManager.DeleteConfirmation
+    let panel: HistoryPanelViewState
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.24).contentShape(Rectangle()).onTapGesture {}
+            VStack(alignment: .leading, spacing: 12) {
+                Label("删除所选的 \(prompt.ids.count) 条记录？", systemImage: "trash").font(.headline)
+                if prompt.protectedCount > 0 {
+                    Text("其中有 \(prompt.protectedCount) 条已固定或收藏。")
+                }
+                if !prompt.canUndo {
+                    Text("超过撤销上限（20 条或 64 MiB），这次删除无法撤销。")
+                        .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("只删除历史记录，不清空系统剪贴板、备份或原文件。")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("取消") { panel.deletePrompt = nil }.keyboardShortcut(.defaultAction)
+                    Spacer()
+                    Button("删除 \(prompt.ids.count) 条", role: .destructive) { panel.removeSelected(confirmed: prompt) }
+                }
+            }
+            .padding(22).frame(width: 408)
+            .background(.regularMaterial, in: .rect(cornerRadius: 18))
+            .shadow(color: .black.opacity(0.2), radius: 20, y: 6)
         }
     }
 }

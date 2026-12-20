@@ -111,3 +111,50 @@ final class PanelStateTests: XCTestCase {
         XCTAssertFalse(state.isListFocused)
     }
 }
+
+extension PanelStateTests {
+    func testIndependentSelectionSwitchesAndHoverZones() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = AppPreferences(defaults: defaults)
+        XCTAssertTrue(prefs.selectFromIcon && prefs.nativeMultiSelect && !prefs.selectFromTrailingEdge)
+        let rect = CGRect(x: 0, y: 0, width: 270, height: 58)
+        for mask in 0..<8 {
+            prefs.selectFromIcon = mask & 1 != 0
+            prefs.selectFromTrailingEdge = mask & 2 != 0
+            prefs.nativeMultiSelect = mask & 4 != 0
+            let saved = AppPreferences(defaults: defaults)
+            let targets = RowSelectionTargets(icon: saved.selectFromIcon, trailing: saved.selectFromTrailingEdge,
+                                              native: saved.nativeMultiSelect, active: false)
+            XCTAssertEqual(targets.native, mask & 4 != 0)
+            XCTAssertEqual(targets.entry(at: CGPoint(x: 30, y: 29), bounds: rect), mask & 1 != 0 ? .icon : nil)
+            XCTAssertEqual(targets.entry(at: CGPoint(x: 248, y: 29), bounds: rect), mask & 2 != 0 ? .trailing : nil)
+            XCTAssertNil(targets.entry(at: CGPoint(x: 160, y: 29), bounds: rect))
+        }
+    }
+
+    func testRangeContractsAndSelectionDoesNotGrowWithNewCopies() {
+        let ids = (0..<8).map { _ in UUID() }
+        let panel = HistoryPanelViewState()
+        panel.selection.extend(from: ids[2], to: ids[6], in: ids)
+        XCTAssertEqual(panel.selection.ids, Set(ids[2...6]))
+        panel.selection.extend(from: ids[6], to: ids[4], in: ids)
+        XCTAssertEqual(panel.selection.ids, Set(ids[2...4]))
+        panel.selection.toggle(ids[7], from: .native)
+        panel.selection.toggle(ids[3], from: .native)
+        XCTAssertEqual(panel.selection.ids, [ids[2], ids[4], ids[7]])
+        panel.selection.selectAll(ids)
+        panel.selection.reconcile(with: [UUID()] + ids.dropFirst())
+        XCTAssertEqual(panel.selection.ids, Set(ids.dropFirst()))
+        XCTAssertFalse(panel.showsPreview(.always))
+        panel.searchText = "changed"
+        XCTAssertFalse(panel.selection.active)
+        panel.selection.toggle(ids[0], from: .icon)
+        panel.toggleFavorites()
+        XCTAssertFalse(panel.selection.active)
+        panel.selection.toggle(ids[0], from: .trailing)
+        panel.prepareForNextPresentation()
+        XCTAssertFalse(panel.selection.active)
+    }
+}

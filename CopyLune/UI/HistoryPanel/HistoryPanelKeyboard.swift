@@ -8,6 +8,8 @@ import KeyboardShortcuts
 
 enum HistoryPanelCommand: Equatable {
     case moveSelection(Int)
+    case extendSelection(Int)
+    case selectAll
     case chooseSelection
     case chooseSelectionAlternative
     case selectItem(at: Int)
@@ -17,11 +19,10 @@ enum HistoryPanelCommand: Equatable {
     case dismiss
 
     var allowsKeyRepeat: Bool {
-        if case .moveSelection = self {
-            return true
+        switch self {
+        case .moveSelection, .extendSelection: true
+        default: false
         }
-
-        return false
     }
 }
 
@@ -64,7 +65,12 @@ enum HistoryPanelKeyboard {
             return .chooseSelectionAlternative
         }
 
+        if modifiers == [.shift] {
+            if keyCode == downArrowKeyCode { return .extendSelection(1) }
+            if keyCode == upArrowKeyCode { return .extendSelection(-1) }
+        }
         if modifiers == [.command] {
+            if charactersIgnoringModifiers?.lowercased() == "a" { return .selectAll }
             if deleteKeyCodes.contains(keyCode) {
                 return .deleteSelection
             }
