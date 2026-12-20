@@ -23,6 +23,7 @@ final class HistoryPanel: NSPanel {
     private let viewState = HistoryPanelViewState(isPresented: false)
     private var lastResignHideDate = Date.distantPast
     private var pendingNotice: String?
+    private var releasePreviews: Task<Void, Never>?
     private var openingChangeCount = 0
     private var closedAt = Date.distantPast
 
@@ -349,6 +350,8 @@ final class HistoryPanel: NSPanel {
     }
 
     func show() {
+        releasePreviews?.cancel()
+        releasePreviews = nil
         guard !isVisible else {
             makeKey()
             requestSearchFocus()
@@ -383,6 +386,20 @@ final class HistoryPanel: NSPanel {
         // 下一次打开时回到干净的初始状态：
         // 清空搜索、回到“历史”分区、选中第一条并滚动到顶部。
         viewState.prepareForNextPresentation()
+        schedulePreviewRelease()
+    }
+
+    /// Keep rapid reopenings warm, without retaining decoded images and search text all day.
+    func schedulePreviewRelease(after delay: Duration = .seconds(30)) {
+        releasePreviews?.cancel()
+        releasePreviews = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, !Task.isCancelled, !self.viewState.isPresented else { return }
+            HistoryPreviewCache.shared.discardDetailContent()
+            ImageThumbnailService.shared.removeAll()
+            FileThumbnailService.shared.removeAll()
+            self.releasePreviews = nil
+        }
     }
 
     /// 清空全部历史时调用，避免清空后还能通过 ⌘Z 把旧记录恢复回来。

@@ -41,10 +41,14 @@ final class HistoryPreviewCache {
         for url in row.originalURLs { iconCache.removeObject(forKey: "file:\(url.path)" as NSString) }
     }
 
-    func removeAll() {
-        previewCache.removeAllObjects()
+    func discardDetailContent() {
         fullTextCache.removeAllObjects()
         richTextCache.removeAllObjects()
+    }
+
+    func removeAll() {
+        previewCache.removeAllObjects()
+        discardDetailContent()
         iconCache.removeAllObjects()
     }
 

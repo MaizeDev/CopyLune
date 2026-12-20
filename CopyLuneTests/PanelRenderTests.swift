@@ -154,6 +154,27 @@ final class PanelRenderTests: XCTestCase {
         withExtendedLifetime(window) {}
     }
 
+    func testIdleReleaseDropsFullTextButKeepsListSummary() async throws {
+        let db = try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let manager = HistoryManager(modelContainer: db)
+        let panel = HistoryPanel(cleanup: InvalidCleanup(manager: manager), store: manager.store, preferences: AppPreferences(),
+            onDelete: { _ in nil }, onRestore: { _ in false }, onTogglePin: { _ in },
+            onToggleFavorite: { _ in }, onChoose: { _, _ in false })
+        let key = UUID().uuidString
+        let cache = HistoryPreviewCache.shared
+        _ = cache.fullText(forKey: key) { "full" }
+        _ = cache.previewText(forKey: key) { "summary" }
+        panel.schedulePreviewRelease(after: .milliseconds(10))
+        panel.schedulePreviewRelease(after: .seconds(30))
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertTrue(cache.hasFullText(key))
+        panel.schedulePreviewRelease(after: .milliseconds(10))
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertFalse(cache.hasFullText(key))
+        XCTAssertEqual(cache.previewText(forKey: key) { nil }, "summary")
+        withExtendedLifetime(panel) {}
+    }
+
     func testHistoryWindowClipsTheEntireSurface() throws {
         let container = try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let manager = HistoryManager(modelContainer: container)
