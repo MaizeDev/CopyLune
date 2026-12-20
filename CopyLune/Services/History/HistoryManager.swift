@@ -303,6 +303,71 @@ final class HistoryManager {
         }
     }
 
+    struct DeleteConfirmation: Equatable {
+        let ids: Set<UUID>
+        let revision: Int
+        let protectedCount: Int
+        let canUndo: Bool
+    }
+
+    enum DeleteResult {
+        case confirm(DeleteConfirmation)
+        case deleted([HistoryItemSnapshot])
+        case failed
+    }
+
+    /// Freeze the selected IDs, not the live search results. Never keep a partial undo group.
+    func deleteSelection(_ ids: Set<UUID>, confirmed: DeleteConfirmation? = nil,
+                         save: (ModelContext) throws -> Void = { try $0.save() }) -> DeleteResult {
+        guard initialLoadSucceeded, !ids.isEmpty, !modelContext.hasChanges else { return .failed }
+        if let confirmed, confirmed.revision != store.revision || confirmed.ids != ids { return .failed }
+        let targets = store.rows.lazy.filter { ids.contains($0.id) }
+        guard targets.count == ids.count else { return .failed }
+        let protectedCount = targets.filter(\.isProtected).count
+        var canUndo = ids.count <= HistoryItemSnapshot.maximumUndoCount
+        var snapshots = [HistoryItemSnapshot]()
+        do {
+            // Large selections skip payload reads for undo entirely.
+            if canUndo && confirmed?.canUndo != false {
+                var bytes = 0
+                for id in ids {
+                    guard let item = try store.fetchItem(id: id) else { return .failed }
+                    let snapshot = HistoryItemSnapshot(item: item)
+                    bytes += snapshot.byteCount
+                    if bytes > HistoryItemSnapshot.maximumUndoBytes {
+                        canUndo = false
+                        snapshots.removeAll()
+                        break
+                    }
+                    snapshots.append(snapshot)
+                }
+            } else {
+                canUndo = false
+            }
+            let request = DeleteConfirmation(ids: ids, revision: store.revision,
+                                             protectedCount: protectedCount, canUndo: canUndo)
+            if (!canUndo || protectedCount > 0) && confirmed != request { return .confirm(request) }
+
+            let ordered = Array(ids)
+            for start in stride(from: 0, to: ordered.count, by: 128) {
+                let chunk = Array(ordered[start..<min(start + 128, ordered.count)])
+                let descriptor = FetchDescriptor<HistoryItem>(predicate: #Predicate { chunk.contains($0.id) })
+                let items = try modelContext.fetch(descriptor)
+                guard items.count == chunk.count else {
+                    modelContext.rollback()
+                    return .failed
+                }
+                for item in items { modelContext.delete(item) }
+            }
+            try save(modelContext)
+            store.remove(ids: ids)
+            return .deleted(snapshots)
+        } catch {
+            modelContext.rollback()
+            return .failed
+        }
+    }
+
     @discardableResult
     func deleteAll() -> Bool {
         guard initialLoadSucceeded else { return false }
@@ -332,49 +397,34 @@ final class HistoryManager {
     /// 用删除前的副本恢复一条记录。
     @discardableResult
     func restore(snapshot: HistoryItemSnapshot) -> Bool {
+        restore(snapshots: [snapshot])
+    }
+
+    /// Commit the whole gesture before publishing any of the restored rows.
+    func restore(snapshots: [HistoryItemSnapshot]) -> Bool {
+        guard !snapshots.isEmpty else { return false }
         do {
+            var restored: [HistoryItem] = []
             var changedPinnedIDs: [UUID] = []
-
-            // 删除之后如果又复制了同样的内容，库里已经有一条相同哈希的记录了。
-            // 这时不再重复创建，只把删除前的状态合并回去。
-            if let existingItem = try fetchItem(
-                contentHash: snapshot.contentHash
-            ) {
-                if snapshot.isFavorite && !existingItem.isFavorite {
-                    existingItem.isFavorite = true
-                    existingItem.favoritedAt = snapshot.favoritedAt ?? .now
+            for snapshot in snapshots {
+                // Merge flags into a newer copy without overwriting its data or timestamp.
+                let existing = try fetchItem(contentHash: snapshot.contentHash)
+                let item = existing ?? snapshot.makeItem()
+                if snapshot.isPinned && existing?.isPinned != true {
+                    changedPinnedIDs += try trimPinnedItems(keeping: Self.maximumPinnedItemCount - 1)
+                    item.isPinned = true
+                    item.pinnedAt = snapshot.pinnedAt ?? .now
                 }
-
-                if snapshot.isPinned && !existingItem.isPinned {
-                    changedPinnedIDs += try trimPinnedItems(
-                        keeping: Self.maximumPinnedItemCount - 1
-                    )
-                    existingItem.isPinned = true
-                    existingItem.pinnedAt = snapshot.pinnedAt ?? .now
+                if snapshot.isFavorite && !item.isFavorite {
+                    item.isFavorite = true
+                    item.favoritedAt = snapshot.favoritedAt ?? .now
                 }
-
-                try modelContext.save()
-
-                store.refresh(ids: changedPinnedIDs)
-                store.upsert(existingItem)
-
-                return true
+                if existing == nil { modelContext.insert(item) }
+                restored.append(item)
             }
-
-            if snapshot.isPinned {
-                changedPinnedIDs = try trimPinnedItems(
-                    keeping: Self.maximumPinnedItemCount - 1
-                )
-            }
-
-            let item = snapshot.makeItem()
-
-            modelContext.insert(item)
             try modelContext.save()
-
             store.refresh(ids: changedPinnedIDs)
-            store.upsert(item)
-
+            for item in restored { store.upsert(item) }
             return true
         } catch {
             historyLogger.error(

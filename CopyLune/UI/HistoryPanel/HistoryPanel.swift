@@ -40,7 +40,7 @@ final class HistoryPanel: NSPanel {
 
     /// 删除成功时返回被删除记录的副本，用于“撤销删除”。
     private let onDelete: (HistoryRow) -> HistoryItemSnapshot?
-    private let onRestore: (HistoryItemSnapshot) -> Bool
+    private let onRestore: ([HistoryItemSnapshot]) -> Bool
     private let onTogglePin: (HistoryRow) -> Void
     private let onToggleFavorite: (HistoryRow) -> Void
     private let onChoose: (HistoryRow, ClipboardCopyMode) -> Bool
@@ -52,7 +52,7 @@ final class HistoryPanel: NSPanel {
         store: HistoryStore,
         preferences: AppPreferences,
         onDelete: @escaping (HistoryRow) -> HistoryItemSnapshot?,
-        onRestore: @escaping (HistoryItemSnapshot) -> Bool,
+        onRestore: @escaping ([HistoryItemSnapshot]) -> Bool,
         onTogglePin: @escaping (HistoryRow) -> Void,
         onToggleFavorite: @escaping (HistoryRow) -> Void,
         onChoose: @escaping (HistoryRow, ClipboardCopyMode) -> Bool
@@ -419,13 +419,13 @@ final class HistoryPanel: NSPanel {
     /// 恢复最近一次删除的记录。没有可恢复的记录时返回 false。
     @discardableResult
     private func performUndoDelete() -> Bool {
-        guard let snapshot = viewState.popUndoSnapshot() else {
+        guard let snapshots = viewState.popUndoGroup() else {
             return false
         }
 
-        guard onRestore(snapshot) else {
+        guard onRestore(snapshots) else {
             // 恢复失败，把副本放回去，让用户还能再试一次。
-            viewState.offerUndo(for: snapshot)
+            viewState.offerUndo(for: snapshots)
             viewState.showNotice("恢复失败：记录可能已被清理。")
             return false
         }

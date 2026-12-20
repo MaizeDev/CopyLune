@@ -20,12 +20,6 @@ struct HistoryPanelCommandRequest: Equatable {
 final class HistoryPanelViewState {
 
     private static let undoWindow: Duration = .seconds(5)
-    private static let maximumUndoCount = 20
-
-    /// 撤销栈里所有快照的总大小上限。连续删除大图片时，
-    /// 仅按条数限制会让这些完整副本占用几百 MB 内存。
-    private static let maximumUndoBytes = 64 * 1024 * 1024
-
     var searchText = ""
     var selectedSection = HistoryPanelSection.history
     var selectedTypeFilter = HistoryPanelTypeFilter.all
@@ -98,7 +92,7 @@ final class HistoryPanelViewState {
 
     /// 最近删除的记录副本，最后删除的在末尾。
     /// 几秒内没有新的删除或撤销，就会被清空，之后不能再撤销。
-    private(set) var undoStack: [HistoryItemSnapshot] = []
+    private var undoStack: [[HistoryItemSnapshot]] = []
 
     private var commandSequence = 0
 
@@ -114,7 +108,7 @@ final class HistoryPanelViewState {
     private var noticeDismissTask: Task<Void, Never>?
 
     var undoCount: Int {
-        undoStack.count
+        undoStack.last?.count ?? 0
     }
 
     func showNotice(_ message: String) {
@@ -224,22 +218,19 @@ final class HistoryPanelViewState {
     // MARK: - Undo delete
 
     func offerUndo(for snapshot: HistoryItemSnapshot) {
-        undoStack.append(snapshot)
+        offerUndo(for: [snapshot])
+    }
 
-        if undoStack.count > Self.maximumUndoCount {
-            undoStack.removeFirst(undoStack.count - Self.maximumUndoCount)
+    func offerUndo(for snapshots: [HistoryItemSnapshot]) {
+        guard !snapshots.isEmpty else { return }
+        undoStack.append(snapshots)
+        // Evict complete actions only. The original single-record path keeps its last snapshot.
+        while undoStack.count > 1 && (
+            undoStack.reduce(0, { $0 + $1.count }) > HistoryItemSnapshot.maximumUndoCount ||
+            undoStack.joined().reduce(0, { $0 + $1.byteCount }) > HistoryItemSnapshot.maximumUndoBytes
+        ) {
+            undoStack.removeFirst()
         }
-
-        var totalBytes = undoStack.reduce(0) { partial, snapshot in
-            partial + snapshotBytes(snapshot)
-        }
-
-        // 条数没超但总大小超了时，丢掉最早的快照，但至少保留一条。
-        while totalBytes > Self.maximumUndoBytes, undoStack.count > 1 {
-            let removed = undoStack.removeFirst()
-            totalBytes -= snapshotBytes(removed)
-        }
-
         restartUndoTimer()
     }
 
@@ -252,7 +243,7 @@ final class HistoryPanelViewState {
     }
 
     /// 取出最近一次删除的副本。取出后由调用方负责恢复。
-    func popUndoSnapshot() -> HistoryItemSnapshot? {
+    func popUndoGroup() -> [HistoryItemSnapshot]? {
         guard let snapshot = undoStack.popLast() else {
             return nil
         }
@@ -265,10 +256,6 @@ final class HistoryPanelViewState {
         }
 
         return snapshot
-    }
-
-    private func snapshotBytes(_ snapshot: HistoryItemSnapshot) -> Int {
-        snapshot.contentData.count + (snapshot.formatsData?.count ?? 0)
     }
 
     private func restartUndoTimer() {

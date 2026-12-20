@@ -65,8 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onDelete: { [weak manager] row in
                 manager?.delete(id: row.id)
             },
-            onRestore: { [weak manager] snapshot in
-                manager?.restore(snapshot: snapshot) ?? false
+            onRestore: { [weak manager] snapshots in
+                manager?.restore(snapshots: snapshots) ?? false
             },
             onTogglePin: { [weak manager] row in
                 manager?.togglePinned(id: row.id)

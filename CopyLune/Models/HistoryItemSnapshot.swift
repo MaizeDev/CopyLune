@@ -11,6 +11,10 @@ import Foundation
 /// 所以删除之前先把所有字段复制出来，撤销时再用这份副本重新创建记录。
 nonisolated struct HistoryItemSnapshot: Identifiable, Codable, Sendable {
 
+    static let maximumUndoCount = 20
+    static let maximumUndoBytes = 64 * 1024 * 1024
+    var byteCount: Int { contentData.count + (formatsData?.count ?? 0) }
+
     let id: UUID
     let contentData: Data
     let contentType: String
