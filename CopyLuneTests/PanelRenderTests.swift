@@ -124,6 +124,28 @@ final class PanelRenderTests: XCTestCase {
         XCTAssertEqual(state.selectedItemID, store.rows.first?.id)
     }
 
+    func testConciseSummarySkipsBlanksDuplicatesAndPlaceholders() {
+        let lines = HistoryPanelListRow.textLines(" \n 标题 \r\n标题\n \n 摘要 ", concise: true)
+        XCTAssertEqual(lines.title, "标题")
+        XCTAssertEqual(lines.summary, "摘要")
+        XCTAssertEqual(HistoryPanelListRow.textLines("一行", concise: true).summary, "")
+        XCTAssertEqual(HistoryPanelListRow.textLines("一行", concise: false).summary, "文字记录")
+    }
+
+    func testThumbnailDimensionsUseOriginalImageAndExpireWithCache() async throws {
+        let key = UUID().uuidString
+        let service = ImageThumbnailService.shared
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1200, pixelsHigh: 48,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        let image = await service.thumbnail(forKey: key, data: data)
+        XCTAssertEqual(image?.size.width, 900)
+        XCTAssertEqual(service.dimensions(forKey: key), "1200 × 48")
+        service.remove(key)
+        XCTAssertNil(service.dimensions(forKey: key))
+    }
+
     func testRichPreviewIgnoresSourcePageColorButKeepsFormatting() async throws {
         let original = NSMutableAttributedString(string: "Hello World", attributes: [
             .font: NSFont.boldSystemFont(ofSize: 22), .foregroundColor: NSColor.white,
@@ -363,6 +385,13 @@ final class PanelRenderTests: XCTestCase {
                 try check(panel, size, "dark-" + key)
             }
         }
+        prefs.conciseRows = false
+        prefs.lightFilters = false
+        prefs.lightActions = false
+        try check(panel, size, "classic-controls")
+        prefs.conciseRows = true
+        prefs.lightFilters = true
+        prefs.lightActions = true
         state.selectedTypeFilter = .app
         try check(panel, size, "apps")
         let cleanup = InvalidCleanup(manager: HistoryManager(modelContainer: container))

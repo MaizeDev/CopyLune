@@ -30,6 +30,8 @@ struct PanelColors {
     var ink = Color.primary
     var secondary = Color.secondary
     var accent = Color.accentColor
+    var buttonFill = Color.accentColor
+    var onAccent = Color.white
     var favorite = Color(nsColor: .systemOrange)
     var border = Color.primary.opacity(0.12)
     var glassTint = Color.clear
@@ -53,6 +55,8 @@ struct PanelColors {
         ink = adaptive(0x1E232B, 0xF5F6F9)
         secondary = adaptive(0x58616F, 0xB8C0CD)
         accent = adaptive(0x2877E6, 0x5B9DFF)
+        buttonFill = adaptive(0x1F65CB, 0x75AEFF)
+        onAccent = adaptive(0xFFFFFF, 0x101D31)
         favorite = adaptive(0xA5630B, 0xFFC968)
         glassTint = panel.opacity(0.22)
     }

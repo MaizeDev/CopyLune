@@ -249,6 +249,12 @@ struct SettingsView: View {
                 Text("随系统切换深浅色。macOS 26 之前使用系统材质，减少透明度时使用实色。")
             }
         }
+
+        Section("界面细节") {
+            Toggle("精简记录摘要", isOn: $preferences.conciseRows)
+            Toggle("轻量分类栏", isOn: $preferences.lightFilters)
+            Toggle("轻量预览操作栏", isOn: $preferences.lightActions)
+        }
     }
 
     @ViewBuilder private var fileSettings: some View {

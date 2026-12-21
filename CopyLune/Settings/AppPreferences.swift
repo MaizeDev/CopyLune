@@ -70,6 +70,18 @@ final class AppPreferences {
         didSet { defaults.set(panelPalette.rawValue, forKey: "panelPalette") }
     }
 
+    var conciseRows: Bool {
+        didSet { defaults.set(conciseRows, forKey: "conciseRows") }
+    }
+
+    var lightFilters: Bool {
+        didSet { defaults.set(lightFilters, forKey: "lightFilters") }
+    }
+
+    var lightActions: Bool {
+        didSet { defaults.set(lightActions, forKey: "lightActions") }
+    }
+
     var useGlass: Bool {
         didSet { defaults.set(useGlass, forKey: "useGlass") }
     }
@@ -176,6 +188,9 @@ final class AppPreferences {
         appIcon = defaults.string(forKey: "appIcon").flatMap(AppIcon.init(rawValue:)) ?? .luneBlue
         previewLayout = defaults.string(forKey: "previewLayout").flatMap(PreviewLayout.init) ?? .card
         panelPalette = defaults.string(forKey: "panelPalette").flatMap(PanelPalette.init) ?? .moonlight
+        conciseRows = defaults.object(forKey: "conciseRows") as? Bool ?? true
+        lightFilters = defaults.object(forKey: "lightFilters") as? Bool ?? true
+        lightActions = defaults.object(forKey: "lightActions") as? Bool ?? true
         useGlass = defaults.object(forKey: "useGlass") as? Bool ?? true
         nativeMultiSelect = defaults.object(forKey: "nativeMultiSelect") as? Bool ?? true
         previewMode = defaults.string(forKey: "previewMode").flatMap(PanelPreviewMode.init) ?? .automatic

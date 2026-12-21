@@ -356,41 +356,41 @@ struct HistoryPanelDetailPane: View {
             Button(action: onCopyDefault) {
                 Label("复制", systemImage: "doc.on.clipboard")
             }
-            .buttonStyle(.borderedProminent)
+            .modifier(PreviewActionStyle(light: preferences.lightActions, primary: true))
             .controlSize(.regular)
 
-            if item.supportsPlainText {
-                let alternativeMode = defaultCopyMode.alternative
-                Button(action: onCopyAlternative) {
-                    Label(alternativeMode.title, systemImage: alternativeMode == .plainText ? "textformat" : "doc.richtext")
+            Group {
+                if item.supportsPlainText {
+                    let alternativeMode = defaultCopyMode.alternative
+                    Button(action: onCopyAlternative) {
+                        Label(alternativeMode.title, systemImage: alternativeMode == .plainText ? "textformat" : "doc.richtext")
+                    }
+                    .controlSize(.regular)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-            }
 
-            Spacer(minLength: 2)
+                Spacer(minLength: 2)
 
-            Button(action: onTogglePin) {
-                Label(item.isPinned ? "取消固定" : "固定", systemImage: item.isPinned ? "pin.fill" : "pin")
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.bordered)
-            .help(item.isPinned ? "取消固定" : "固定到历史顶部")
+                Button(action: onTogglePin) {
+                    Label(item.isPinned ? "取消固定" : "固定", systemImage: item.isPinned ? "pin.fill" : "pin")
+                }
+                .labelStyle(.iconOnly)
+                .foregroundStyle(item.isPinned ? colors.accent : colors.secondary)
+                .help(item.isPinned ? "取消固定" : "固定到历史顶部")
 
-            Button(action: onToggleFavorite) {
-                Label(item.isFavorite ? "取消收藏" : "收藏", systemImage: item.isFavorite ? "star.fill" : "star")
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.bordered)
-            .foregroundStyle(item.isFavorite ? colors.favorite : colors.secondary)
-            .help(item.isFavorite ? "取消收藏" : "收藏这条记录")
+                Button(action: onToggleFavorite) {
+                    Label(item.isFavorite ? "取消收藏" : "收藏", systemImage: item.isFavorite ? "star.fill" : "star")
+                }
+                .labelStyle(.iconOnly)
+                .foregroundStyle(item.isFavorite ? colors.favorite : colors.secondary)
+                .help(item.isFavorite ? "取消收藏" : "收藏这条记录")
 
-            Button(role: .destructive, action: onDelete) {
-                Label("删除", systemImage: "trash")
+                Button(role: .destructive, action: onDelete) {
+                    Label("删除", systemImage: "trash")
+                }
+                .labelStyle(.iconOnly)
+                .help("删除记录")
             }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.bordered)
-            .help("删除记录")
+            .modifier(PreviewActionStyle(light: preferences.lightActions))
         }
     }
 
@@ -400,7 +400,7 @@ struct HistoryPanelDetailPane: View {
             let count = store.fullText(for: item)?.count ?? 0
             return "\(count) 个字符"
         case .image:
-            return "剪贴板图片"
+            return ImageThumbnailService.shared.dimensions(forKey: item.contentHash) ?? "剪贴板图片"
         case .fileURL:
             return "\(item.fileURLs.count) 个文件"
         case .unknown:
@@ -467,5 +467,47 @@ private struct ReadingSurface: ViewModifier {
             .clipShape(shape)
             .overlay(shape.strokeBorder(enabled ? colors.border : .clear, lineWidth: 0.75)
                 .allowsHitTesting(false))
+    }
+}
+
+private struct PreviewActionStyle: ViewModifier {
+    let light: Bool
+
+    var primary = false
+
+    func body(content: Content) -> some View {
+        if light { content.buttonStyle(PanelActionButtonStyle(primary: primary)) }
+        else if primary { content.buttonStyle(.borderedProminent) }
+        else { content.buttonStyle(.bordered) }
+    }
+}
+
+private struct PanelActionButtonStyle: ButtonStyle {
+    let primary: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        ActionLabel(configuration: configuration, primary: primary)
+    }
+
+    private struct ActionLabel: View {
+        @Environment(\.panelColors) private var colors
+        @State private var hovered = false
+        let configuration: Configuration
+        let primary: Bool
+
+        var body: some View {
+            let active = hovered || configuration.isPressed
+            let destructive = configuration.role == .destructive && active
+            let feedback = (destructive ? Color.red : .primary).opacity(configuration.isPressed ? 0.18 : 0.09)
+            configuration.label
+                .font(.system(size: 13, weight: primary ? .semibold : .medium))
+                .foregroundStyle(primary ? colors.onAccent : destructive ? Color.red : colors.secondary)
+                .padding(.horizontal, primary ? 12 : 6)
+                .frame(minWidth: 28, minHeight: 28)
+                .background(primary ? colors.buttonFill : active ? feedback : .clear, in: .rect(cornerRadius: 7))
+                .brightness(primary && active ? (configuration.isPressed ? -0.09 : 0.04) : 0)
+                .contentShape(Rectangle())
+                .onHover { hovered = $0 }
+        }
     }
 }

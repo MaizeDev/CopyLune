@@ -4,6 +4,8 @@ struct SpotlightFilterBar: View {
     let panel: HistoryPanelViewState
     private static let types: [HistoryPanelTypeFilter] = [.text, .image, .link, .file, .app]
 
+    @Environment(AppPreferences.self) private var preferences
+    @State private var hovered: String?
     @Environment(\.panelColors) private var colors
 
     var body: some View {
@@ -25,20 +27,26 @@ struct SpotlightFilterBar: View {
     }
 
     private func chip(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let idle: Color = preferences.lightFilters ? .clear : SpotlightTheme.chipFill
+        let background = selected ? colors.chipSelected : hovered == title ? SpotlightTheme.rowHover : idle
+        return Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: symbol)
+                    .foregroundStyle(symbol == "star.fill" ? colors.favorite : selected ? colors.ink : colors.secondary)
                 Text(title).lineLimit(1)
             }
             .font(SpotlightTheme.chipFont)
             .foregroundStyle(selected ? colors.ink : colors.secondary)
             .frame(maxWidth: .infinity)
             .frame(height: SpotlightTheme.chipHeight)
-            .background(selected ? colors.chipSelected : SpotlightTheme.chipFill,
+            .background(background,
                         in: RoundedRectangle(cornerRadius: SpotlightTheme.chipRadius, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { inside in
+            if inside { hovered = title } else if hovered == title { hovered = nil }
+        }
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

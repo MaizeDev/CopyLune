@@ -19,7 +19,17 @@ final class ImageThumbnailService {
     /// 卡片里图片最高 120 点、最宽约 430 点，按 2 倍屏需要不到 900 像素。
     private static let maximumPixelSize = 900
 
-    private let cache = NSCache<NSString, NSImage>()
+    private final class Entry {
+        let image: NSImage
+        let dimensions: String?
+
+        init(image: NSImage, dimensions: String?) {
+            self.image = image
+            self.dimensions = dimensions
+        }
+    }
+
+    private let cache = NSCache<NSString, Entry>()
 
     /// 同一张图同时被多张卡片请求时，共用同一个生成任务，避免重复解码。
     private var inFlightTasks: [String: Task<NSImage?, Never>] = [:]
@@ -45,7 +55,11 @@ final class ImageThumbnailService {
 
     /// 只查缓存，不生成。用于在 `body` 里同步取已经生成好的缩略图，避免闪烁。
     func cachedThumbnail(forKey key: String) -> NSImage? {
-        cache.object(forKey: key as NSString)
+        cache.object(forKey: key as NSString)?.image
+    }
+
+    func dimensions(forKey key: String) -> String? {
+        cache.object(forKey: key as NSString)?.dimensions
     }
 
     func thumbnail(
@@ -70,17 +84,18 @@ final class ImageThumbnailService {
                 )
             }.value
 
-            guard !Task.isCancelled, let cgImage = box?.value else {
+            guard !Task.isCancelled, let box else {
                 return nil
             }
 
+            let cgImage = box.value.image
             let image = NSImage(
                 cgImage: cgImage,
                 size: NSSize(width: cgImage.width, height: cgImage.height)
             )
 
             cache.setObject(
-                image,
+                Entry(image: image, dimensions: box.value.dimensions),
                 forKey: key as NSString,
                 cost: cgImage.bytesPerRow * cgImage.height
             )
@@ -99,7 +114,7 @@ final class ImageThumbnailService {
     private nonisolated static func makeThumbnail(
         from data: Data,
         maximumPixelSize: Int
-    ) -> UncheckedSendableBox<CGImage>? {
+    ) -> UncheckedSendableBox<(image: CGImage, dimensions: String?)>? {
         let sourceOptions = [
             kCGImageSourceShouldCache: false
         ] as CFDictionary
@@ -126,7 +141,15 @@ final class ImageThumbnailService {
             return nil
         }
 
-        return UncheckedSendableBox(value: image)
+        // Reuse the thumbnail source, not the downsampled bitmap's dimensions.
+        var dimensions: String?
+        if let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = info[kCGImagePropertyPixelWidth] as? Int,
+           let height = info[kCGImagePropertyPixelHeight] as? Int {
+            let rotated = (5...8).contains(info[kCGImagePropertyOrientation] as? Int ?? 1)
+            dimensions = rotated ? "\(height) × \(width)" : "\(width) × \(height)"
+        }
+        return UncheckedSendableBox(value: (image, dimensions))
     }
 }
 

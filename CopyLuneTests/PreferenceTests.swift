@@ -28,6 +28,22 @@ final class PreferenceTests: XCTestCase {
         XCTAssertEqual(restored.previewLayout, .card)
     }
 
+    func testPanelDetailOptionsPersistIndependently() throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = AppPreferences(defaults: defaults)
+        XCTAssertTrue(prefs.conciseRows && prefs.lightFilters && prefs.lightActions)
+        prefs.conciseRows = false
+        prefs.lightActions = false
+        let restored = AppPreferences(defaults: defaults)
+        XCTAssertFalse(restored.conciseRows)
+        XCTAssertTrue(restored.lightFilters)
+        XCTAssertFalse(restored.lightActions)
+        restored.lightFilters = false
+        XCTAssertFalse(AppPreferences(defaults: defaults).lightFilters)
+    }
+
     func testIconChoicesPersistAndUnknownValuesFallBack() throws {
         let name = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
