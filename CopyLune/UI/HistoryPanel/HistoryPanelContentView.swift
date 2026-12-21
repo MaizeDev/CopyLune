@@ -11,6 +11,8 @@ enum HistoryPanelLayout {
     static let width: CGFloat = 680
     static let height: CGFloat = 620
     static let focusedListWidth: CGFloat = 276
+    static let contentWidth = width - 2 * SpotlightTheme.panelPadding
+    static let detailWidth = contentWidth - focusedListWidth
     static let detailDividerWidth: CGFloat = 1
     static let searchHeight: CGFloat = 40
     static let searchInset: CGFloat = 10
@@ -137,49 +139,60 @@ struct HistoryPanelContentView: View {
                 onFocusList: { viewState.focusList() }
             )
             .id(viewState.presentationID)
-            .frame(
-                width: showsPreview
-                    ? HistoryPanelLayout.focusedListWidth
-                    : nil
-            )
-            .frame(maxWidth: showsPreview ? nil : .infinity)
+            .frame(width: showsPreview ? HistoryPanelLayout.focusedListWidth : HistoryPanelLayout.contentWidth)
 
-            if showsPreview {
+            // 保持预览排版宽度不变，避免展开时文字和底部按钮反复换行。
+            ZStack(alignment: .trailing) {
+                if showsPreview {
+                    previewPane
+                        .frame(width: HistoryPanelLayout.detailWidth)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: showsPreview ? HistoryPanelLayout.detailWidth : 0, alignment: .trailing)
+            .clipped()
+            .overlay(alignment: .leading) {
                 Rectangle()
                     .fill(SpotlightTheme.separator)
-                    .frame(width: 1)
-
-                TimelineView(.everyMinute) { context in
-                    HistoryPanelDetailPane(
-                        item: selectedDetailItem,
-                        referenceDate: context.date,
-                        defaultCopyMode: preferences.defaultCopyMode,
-                        onCopyDefault: {
-                            chooseSelected(mode: preferences.defaultCopyMode)
-                        },
-                        onCopyAlternative: {
-                            chooseSelected(mode: preferences.defaultCopyMode.alternative)
-                        },
-                        onTogglePin: {
-                            if let selectedDetailItem {
-                                onTogglePin(selectedDetailItem)
-                            }
-                        },
-                        onToggleFavorite: {
-                            if let selectedDetailItem {
-                                onToggleFavorite(selectedDetailItem)
-                            }
-                        },
-                        onDelete: {
-                            if let selectedDetailItem {
-                                onDelete(selectedDetailItem)
-                            }
-                        }
-                    )
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: HistoryPanelLayout.detailDividerWidth)
+                    .opacity(showsPreview ? 1 : 0)
             }
+            .allowsHitTesting(showsPreview)
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: showsPreview ? 0.20 : 0.16), value: showsPreview)
+    }
+
+    private var previewPane: some View {
+        TimelineView(.everyMinute) { context in
+            HistoryPanelDetailPane(
+                item: selectedDetailItem,
+                referenceDate: context.date,
+                defaultCopyMode: preferences.defaultCopyMode,
+                onCopyDefault: {
+                    chooseSelected(mode: preferences.defaultCopyMode)
+                },
+                onCopyAlternative: {
+                    chooseSelected(mode: preferences.defaultCopyMode.alternative)
+                },
+                onTogglePin: {
+                    if let selectedDetailItem {
+                        onTogglePin(selectedDetailItem)
+                    }
+                },
+                onToggleFavorite: {
+                    if let selectedDetailItem {
+                        onToggleFavorite(selectedDetailItem)
+                    }
+                },
+                onDelete: {
+                    if let selectedDetailItem {
+                        onDelete(selectedDetailItem)
+                    }
+                }
+            )
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.leading, HistoryPanelLayout.detailDividerWidth)
     }
 
     private var appHeader: some View {

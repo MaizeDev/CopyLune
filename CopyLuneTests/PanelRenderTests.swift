@@ -175,6 +175,56 @@ final class PanelRenderTests: XCTestCase {
         withExtendedLifetime(panel) {}
     }
 
+    private func row(in view: NSView) -> RowMouseTrackingView? {
+        if let row = view as? RowMouseTrackingView { return row }
+        return view.subviews.lazy.compactMap { self.row(in: $0) }.first
+    }
+
+    func testPreviewSplitKeepsSelectionAndListAcrossRapidFocusChanges() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = AppPreferences(defaults: defaults)
+        prefs.previewMode = .automatic
+        let db = try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        for i in 0..<3 {
+            db.mainContext.insert(HistoryItem(contentData: Data("row \(i)".utf8), contentType: .text))
+        }
+        try db.mainContext.save()
+        let manager = HistoryManager(modelContainer: db)
+        let state = HistoryPanelViewState()
+        let view = HistoryPanelContentView(viewState: state, preferences: prefs, onDelete: { _ in XCTFail() },
+            onUndoDelete: {}, onTogglePin: { _ in }, onToggleFavorite: { _ in }, onChoose: { _, _ in false },
+            onClose: {}, onBeginDrag: { _, _, _ in false }).environment(manager.store)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 680, height: 620),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        let first = try XCTUnwrap(row(in: host))
+        let fullWidth = first.bounds.width
+        try XCTUnwrap(first.onSelect)()
+        try await Task.sleep(for: .milliseconds(300))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertTrue(state.showsPreview(.automatic))
+        XCTAssertEqual(first.bounds.width, fullWidth - HistoryPanelLayout.detailWidth, accuracy: 1)
+        let id = manager.store.rows[1].id
+        state.selectedItemID = id
+        state.focusSearch()
+        try await Task.sleep(for: .milliseconds(40))
+        state.focusList()
+        try await Task.sleep(for: .milliseconds(40))
+        state.focusSearch()
+        try await Task.sleep(for: .milliseconds(300))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertTrue(row(in: host) === first)
+        XCTAssertEqual(first.bounds.width, fullWidth, accuracy: 1)
+        XCTAssertEqual(state.selectedItemID, id)
+        XCTAssertFalse(state.showsPreview(.automatic))
+    }
+
     func testSuccessfulDropStaysTransparentUntilNextShow() async throws {
         let db = try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let manager = HistoryManager(modelContainer: db)
@@ -412,10 +462,6 @@ extension PanelRenderTests {
         let host = NSHostingView(rootView: view)
         window.contentView = host
         defer { window.contentView = nil }
-        func row(in view: NSView) -> RowMouseTrackingView? {
-            if let row = view as? RowMouseTrackingView { return row }
-            return view.subviews.lazy.compactMap { row(in: $0) }.first
-        }
         host.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(400))
         func click(x: CGFloat, modifiers: NSEvent.ModifierFlags = []) throws {
