@@ -175,6 +175,46 @@ final class PanelRenderTests: XCTestCase {
         withExtendedLifetime(panel) {}
     }
 
+    func testSuccessfulDropStaysTransparentUntilNextShow() async throws {
+        let db = try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let manager = HistoryManager(modelContainer: db)
+        let panel = HistoryPanel(cleanup: InvalidCleanup(manager: manager), store: manager.store, preferences: AppPreferences(),
+            onDelete: { _ in nil }, onRestore: { _ in false }, onTogglePin: { _ in },
+            onToggleFavorite: { _ in }, onChoose: { _, _ in false })
+        defer { panel.orderOut(nil) }
+        let behavior = panel.animationBehavior
+        panel.show()
+        panel.beginDragPresentation()
+        XCTAssertTrue(panel.ignoresMouseEvents)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(panel.alphaValue, 0, accuracy: 0.01)
+        panel.finishSuccessfulDrag()
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertEqual(panel.alphaValue, 0, accuracy: 0.01)
+        XCTAssertEqual(panel.animationBehavior, behavior)
+
+        // 快速放下并立即重新打开，旧的淡出动画不应再隐藏新面板。
+        panel.show()
+        XCTAssertEqual(panel.alphaValue, 1, accuracy: 0.01)
+        panel.beginDragPresentation()
+        panel.finishSuccessfulDrag()
+        XCTAssertFalse(panel.isVisible)
+        panel.show()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertEqual(panel.alphaValue, 1, accuracy: 0.01)
+        XCTAssertFalse(panel.ignoresMouseEvents)
+
+        // 取消拖动或设置为成功后不关闭时，沿用原窗口并恢复交互。
+        panel.beginDragPresentation()
+        try await Task.sleep(for: .milliseconds(300))
+        panel.restoreAfterDrag()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertEqual(panel.alphaValue, 1, accuracy: 0.01)
+        XCTAssertFalse(panel.ignoresMouseEvents)
+    }
+
     func testHistoryWindowClipsTheEntireSurface() throws {
         let container = try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let manager = HistoryManager(modelContainer: container)

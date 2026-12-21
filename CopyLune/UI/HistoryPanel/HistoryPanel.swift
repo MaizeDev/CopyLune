@@ -361,6 +361,8 @@ final class HistoryPanel: NSPanel {
         openingChangeCount = NSPasteboard.general.changeCount
         viewState.noteShown()
         positionOnPointerScreen()
+        // 拖出成功后窗口保持透明，直到下一次真正显示。
+        alphaValue = 1
         makeKeyAndOrderFront(nil)
         requestSearchFocus()
 
@@ -448,12 +450,6 @@ final class HistoryPanel: NSPanel {
             context.duration = 0.16
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.dragCoordinator.isDragging else {
-                    return
-                }
-            }
         }
     }
 
@@ -470,9 +466,14 @@ final class HistoryPanel: NSPanel {
     }
 
     func finishSuccessfulDrag() {
-        ignoresMouseEvents = false
-        alphaValue = 1
+        // 拖动时已淡出。避免 orderOut 再播放一次系统收起动画，
+        // 快速放下时也不要让尚未淡出的窗口重新闪现。
+        let previousBehavior = animationBehavior
+        animationBehavior = .none
+        alphaValue = 0
         hide()
+        animationBehavior = previousBehavior
+        ignoresMouseEvents = false
     }
 
     // MARK: - Undo delete
