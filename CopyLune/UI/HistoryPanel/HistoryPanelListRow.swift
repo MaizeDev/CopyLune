@@ -13,9 +13,9 @@ struct HistoryPanelListRow: View {
 
     let item: HistoryRow
     let isSelected: Bool
-    let entry: HistoryMultiSelection.Entry?
+    let isMultiSelecting: Bool
     let isCursor: Bool
-    let onToggle: (HistoryMultiSelection.Entry, Bool) -> Void
+    let onToggle: (Bool) -> Void
     let referenceDate: Date
     let shortcutNumber: Int?
     let onSelect: () -> Void
@@ -24,25 +24,14 @@ struct HistoryPanelListRow: View {
 
     // 悬停只刷新当前行，避免鼠标移动时重新执行整个列表的链接筛选。
     @State private var isHovered = false
-    @State private var hoveredTarget: HistoryMultiSelection.Entry?
-
-    private var indicator: HistoryMultiSelection.Entry? { entry ?? hoveredTarget }
-    private var checkmark: some View {
-        Image(systemName: entry != nil && isSelected ? "checkmark.circle.fill" : "circle")
-            .font(.system(size: 19, weight: .medium))
-            .foregroundStyle(entry != nil && isSelected ? Color.accentColor : Color.secondary)
-            .accessibilityHidden(true)
-    }
 
     @State private var status = FileAvailability()
     private var missing: Set<Int> { status.missing }
 
     var body: some View {
         HStack(spacing: 14) {
-            Group {
-                if indicator == .icon { checkmark } else { leadingVisual }
-            }
-            .frame(width: SpotlightTheme.iconSize, height: SpotlightTheme.iconSize)
+            leadingVisual
+                .frame(width: SpotlightTheme.iconSize, height: SpotlightTheme.iconSize)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -77,15 +66,11 @@ struct HistoryPanelListRow: View {
 
             Spacer(minLength: 4)
 
-            if indicator == .trailing {
-                checkmark.frame(width: 24)
-            } else if entry == nil, let shortcutNumber {
+            if !isMultiSelecting, let shortcutNumber {
                 Text("⌘\(shortcutNumber)")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(SpotlightTheme.tertiary)
                     .frame(width: 24)
-            } else if preferences.selectFromTrailingEdge && entry == nil {
-                Color.clear.frame(width: 24, height: 1)
             }
         }
         .padding(.horizontal, 12)
@@ -96,7 +81,7 @@ struct HistoryPanelListRow: View {
                 .fill(isSelected ? SpotlightTheme.rowSelected : isHovered ? SpotlightTheme.rowHover : .clear)
         }
         .overlay {
-            if isCursor && entry != nil {
+            if isCursor && isMultiSelecting {
                 RoundedRectangle(cornerRadius: SpotlightTheme.rowRadius).strokeBorder(Color.accentColor, lineWidth: 1)
             }
         }
@@ -105,19 +90,16 @@ struct HistoryPanelListRow: View {
         .overlay {
             RowDragSourceView(
                 item: item,
-                targets: RowSelectionTargets(icon: preferences.selectFromIcon, trailing: preferences.selectFromTrailingEdge,
-                                             native: preferences.nativeMultiSelect, active: entry != nil),
-                onHover: { inside, target in
-                    if inside != isHovered { isHovered = inside }
-                    if target != hoveredTarget { hoveredTarget = target }
-                },
+                nativeMultiSelect: preferences.nativeMultiSelect,
+                isMultiSelecting: isMultiSelecting,
+                onHover: { isHovered = $0 },
                 onToggle: onToggle,
                 onSelect: onSelect,
                 onDoubleClick: onDoubleClick,
                 onBeginDrag: onBeginDrag
             )
         }
-        .onDisappear { isHovered = false; hoveredTarget = nil }
+        .onDisappear { isHovered = false }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title)，\(item.sourceAppName)，\(item.type.displayName)，\(summary)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])

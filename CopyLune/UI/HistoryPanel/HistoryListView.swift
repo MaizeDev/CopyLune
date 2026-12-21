@@ -203,13 +203,12 @@ struct HistoryListView: View {
         panel.removeSelected()
     }
 
-    private func toggle(_ item: HistoryRow, source: HistoryMultiSelection.Entry,
-                        extend: Bool, ids: [UUID]) {
+    private func toggle(_ item: HistoryRow, extend: Bool, ids: [UUID]) {
         panel.cancelInspection()
         if extend {
             panel.selection.extend(from: selectedItemID, to: item.id, in: ids)
         } else {
-            panel.selection.toggle(item.id, from: source)
+            panel.selection.toggle(item.id)
         }
         selectFromPointer(item)
     }
@@ -229,10 +228,10 @@ struct HistoryListView: View {
                             HistoryPanelListRow(
                                 item: item,
                                 isSelected: panel.selection.active ? panel.selection.ids.contains(item.id) : selectedItemID == item.id,
-                                entry: panel.selection.entry,
+                                isMultiSelecting: panel.selection.active,
                                 isCursor: selectedItemID == item.id,
-                                onToggle: { source, extend in
-                                    toggle(item, source: source, extend: extend, ids: visibleIDs)
+                                onToggle: { extend in
+                                    toggle(item, extend: extend, ids: visibleIDs)
                                 },
                                 referenceDate: context.date,
                                 shortcutNumber: shortcuts[item.id],
@@ -249,7 +248,7 @@ struct HistoryListView: View {
                             .contextMenu {
                                 if panel.selection.active {
                                     Button(panel.selection.ids.contains(item.id) ? "取消选中" : "选中") {
-                                        toggle(item, source: .native, extend: false, ids: visibleIDs)
+                                        toggle(item, extend: false, ids: visibleIDs)
                                     }
                                     Button("退出多选", action: panel.cancelMultiSelection)
                                 } else {
@@ -280,7 +279,7 @@ struct HistoryListView: View {
     @ViewBuilder private func itemMenu(_ item: HistoryRow, ids: [UUID]) -> some View {
         if preferences.nativeMultiSelect {
             Button("多选", systemImage: "checklist") {
-                toggle(item, source: .native, extend: false, ids: ids)
+                toggle(item, extend: false, ids: ids)
             }
             Divider()
         }

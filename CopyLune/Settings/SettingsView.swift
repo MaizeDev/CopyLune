@@ -221,14 +221,12 @@ struct SettingsView: View {
             Text("自动模式下，单击记录或按方向键展开预览。右键菜单可临时显示或隐藏预览。")
         }
         Section {
-            Toggle("悬停在左侧应用图标上勾选", isOn: $preferences.selectFromIcon)
-            Toggle("悬停在记录右侧勾选", isOn: $preferences.selectFromTrailingEdge)
             Toggle(isOn: $preferences.nativeMultiSelect) {
                 Text("快捷键与右键多选")
                 Text("按住 ⌘ 点选，按住 Shift 连选，或右键选择“多选”。列表中可用 ⇧↑ / ⇧↓ 扩选，⌘A 全选。")
             }
         } header: { Text("记录多选") } footer: {
-            Text("可单独或组合开启。多选时单击记录切换勾选，按 Delete 删除，Esc 退出。")
+            Text("多选时单击记录切换选中状态，按 Delete 删除，Esc 退出。")
         }
     }
 

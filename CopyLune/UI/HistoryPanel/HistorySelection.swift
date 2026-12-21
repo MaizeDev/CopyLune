@@ -72,17 +72,15 @@ enum HistorySelection {
     }
 }
 
-/// The entry point determines which affordance stays visible for this gesture.
 struct HistoryMultiSelection {
-    enum Entry { case icon, trailing, native }
-    private(set) var entry: Entry?
+    // 取消全选后仍停留在多选模式，直到用户退出。
+    private(set) var active = false
     private(set) var ids: Set<UUID> = []
     private var anchor: UUID?
     private var rangeBase: Set<UUID>?
-    var active: Bool { entry != nil }
 
-    mutating func toggle(_ id: UUID, from source: Entry) {
-        if !active { entry = source }
+    mutating func toggle(_ id: UUID) {
+        active = true
         if !ids.insert(id).inserted { ids.remove(id) }
         anchor = id
         rangeBase = nil
@@ -90,7 +88,7 @@ struct HistoryMultiSelection {
 
     mutating func extend(from current: UUID?, to target: UUID, in order: [UUID]) {
         guard let end = order.firstIndex(of: target) else { return }
-        if !active { entry = .native }
+        active = true
         let start = (anchor ?? current).flatMap { order.firstIndex(of: $0) } ?? end
         anchor = order[start]
         if rangeBase == nil { rangeBase = ids }
@@ -98,7 +96,7 @@ struct HistoryMultiSelection {
     }
 
     mutating func selectAll(_ order: [UUID]) {
-        if !active { entry = .native }
+        active = true
         ids = Set(order)
         anchor = nil
         rangeBase = nil

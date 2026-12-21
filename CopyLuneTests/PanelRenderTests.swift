@@ -218,16 +218,12 @@ final class PanelRenderTests: XCTestCase {
         ).environment(store)
         let size = CGSize(width: 680, height: 620)
         try check(panel, size, "list")
-        for source in [HistoryMultiSelection.Entry.icon, .trailing, .native] {
-            state.selection.toggle(store.rows[1].id, from: source)
-            state.selection.toggle(store.rows[3].id, from: source)
-            try check(panel, size, "multi-\(source)")
-            if source == .native {
-                state.deletePrompt = .init(ids: state.selection.ids, revision: store.revision, protectedCount: 1, canUndo: false)
-                try check(panel, size, "dark-delete-confirmation")
-            }
-            state.cancelMultiSelection()
-        }
+        state.selection.toggle(store.rows[1].id)
+        state.selection.toggle(store.rows[3].id)
+        try check(panel, size, "multi-native")
+        state.deletePrompt = .init(ids: state.selection.ids, revision: store.revision, protectedCount: 1, canUndo: false)
+        try check(panel, size, "dark-delete-confirmation")
+        state.cancelMultiSelection()
         state.searchText = "剪贴板"
         state.toggleFavorites()
         try check(panel, size, "favorites")
@@ -357,7 +353,6 @@ extension PanelRenderTests {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let prefs = AppPreferences(defaults: defaults)
-        prefs.selectFromTrailingEdge = true
         let db = try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         for i in 0..<14 {
             let value = i == 0 ? "unrelated" : "match \(i)"
@@ -383,21 +378,32 @@ extension PanelRenderTests {
         }
         host.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(400))
-        for entry in [HistoryMultiSelection.Entry.icon, .trailing, .native] {
+        func click(x: CGFloat, modifiers: NSEvent.ModifierFlags = []) throws {
             host.layoutSubtreeIfNeeded()
             let tracker = try XCTUnwrap(row(in: host))
-            let x = entry == .icon ? 28 : (entry == .trailing ? tracker.bounds.width - 24 : 100)
-            let point = tracker.convert(CGPoint(x: x, y: 29), to: nil)
+            let point = tracker.convert(CGPoint(x: x, y: tracker.bounds.midY), to: nil)
             func event(_ type: NSEvent.EventType) throws -> NSEvent {
-                try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: entry == .native ? .command : [],
+                try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers,
                     timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
             }
             tracker.mouseDown(with: try event(.leftMouseDown))
             tracker.mouseUp(with: try event(.leftMouseUp))
-            XCTAssertEqual(state.selection.entry, entry)
-            XCTAssertEqual(state.selection.ids.count, 1)
-            state.cancelMultiSelection()
         }
+        let tracker = try XCTUnwrap(row(in: host))
+        let id = try XCTUnwrap(tracker.item?.id)
+        for x in [28, tracker.bounds.width - 24] {
+            state.selectedItemID = nil
+            try click(x: x)
+            XCTAssertEqual(state.selectedItemID, id)
+            XCTAssertFalse(state.selection.active)
+        }
+        try click(x: 100, modifiers: .command)
+        XCTAssertEqual(state.selection.ids, [id])
+        try await Task.sleep(for: .milliseconds(100))
+        try click(x: 28)
+        XCTAssertTrue(state.selection.active)
+        XCTAssertTrue(state.selection.ids.isEmpty)
+        state.cancelMultiSelection()
         try await Task.sleep(for: .milliseconds(100))
         state.send(.extendSelection(1))
         try await Task.sleep(for: .milliseconds(100))
