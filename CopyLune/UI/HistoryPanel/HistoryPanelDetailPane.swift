@@ -40,6 +40,10 @@ struct HistoryPanelDetailPane: View {
     @State
     private var markdownPreviewMode: MarkdownPreviewMode = .rendered
 
+    @Environment(\.panelColors) private var colors
+
+    private var column: Bool { preferences.previewLayout == .column }
+
     var body: some View {
         Group {
             if let item {
@@ -50,21 +54,30 @@ struct HistoryPanelDetailPane: View {
                 } description: {
                     Text("完整内容和操作会显示在这里")
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(ReadingSurface(enabled: !column))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, column ? 16 : 18)
         .padding(.top, 18)
         .padding(.bottom, 14)
+        .modifier(ReadingSurface(enabled: column))
+        .padding(.leading, column ? 6 : 0)
     }
 
     private func detail(for item: HistoryRow) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             detailHeader(item)
-                .padding(.bottom, 16)
+                .padding(.bottom, column ? 9 : 16)
+            if column {
+                sourceLine(item).padding(.bottom, 10)
+                Divider()
+            }
 
             contentPreview(item)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(ReadingSurface(enabled: !column))
 
             if let url = item.imageURL {
                 if !missing.isEmpty {
@@ -80,10 +93,11 @@ struct HistoryPanelDetailPane: View {
                     }.padding(.top, 8)
                 }
             }
-            sourceLine(item)
-                .padding(.vertical, 14)
+            if !column {
+                sourceLine(item).padding(.vertical, 14)
+            }
 
-            Divider()
+            Divider().padding(.top, column && item.imageURL != nil ? 8 : 0)
 
             actionBar(item)
                 .padding(.top, 12)
@@ -99,6 +113,7 @@ struct HistoryPanelDetailPane: View {
 
             if item.type == .image, store.cachedThumbnail(for: item) == nil {
                 let image = await store.thumbnail(for: item)
+                guard isCurrent(item) else { return }
                 imageThumbnail = image
                 imageLoadFailed = image == nil
                 return
@@ -116,8 +131,7 @@ struct HistoryPanelDetailPane: View {
                 formats: record.formats
             )
 
-            guard !Task.isCancelled, let preview,
-                  store.rows.contains(where: { $0.id == item.id && $0.previewKey == item.previewKey }) else {
+            guard let preview, isCurrent(item) else {
                 return
             }
 
@@ -129,20 +143,25 @@ struct HistoryPanelDetailPane: View {
         }
     }
 
+    private func isCurrent(_ item: HistoryRow) -> Bool {
+        !Task.isCancelled && store.rows.contains { $0.id == item.id && $0.previewKey == item.previewKey }
+    }
+
     private func detailHeader(_ item: HistoryRow) -> some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: item.type.symbolName)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(item.type.tint)
+                .foregroundStyle(colors.accent)
                 .frame(width: 32, height: 32)
-                .background(item.type.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+                .background(colors.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.type.displayName)
                     .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(colors.ink)
                 Text(detailSubtitle(item))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(colors.secondary)
                     .lineLimit(1)
             }
 
@@ -150,12 +169,12 @@ struct HistoryPanelDetailPane: View {
 
             if item.isPinned {
                 Image(systemName: "pin.fill")
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(colors.accent)
                     .help("已固定")
             }
             if item.isFavorite {
                 Image(systemName: "star.fill")
-                    .foregroundStyle(.yellow)
+                    .foregroundStyle(colors.favorite)
                     .help("已收藏")
             }
         }
@@ -187,12 +206,10 @@ struct HistoryPanelDetailPane: View {
         let content = store.fullText(for: item) ?? "无法读取文字内容"
         let previewContent = String(content.prefix(RichTextPreviewConverter.maximumCharacters))
 
-        if let richTextPreview {
+        if let richTextPreview = richTextPreview ?? HistoryPreviewCache.shared.richTextPreview(forKey: item.previewKey) {
             RichTextPreviewView(
                 attributedString: richTextPreview.attributedString
             )
-            .background(Color(nsColor: richTextPreview.backgroundColor))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
         } else if MarkdownDetector.resemblesMarkdown(previewContent) {
             MarkdownPreviewView(
                 source: previewContent,
@@ -205,8 +222,6 @@ struct HistoryPanelDetailPane: View {
                     sourceApp: item.sourceAppName
                 )
             )
-            .background(.primary.opacity(0.035))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }
 
@@ -215,14 +230,11 @@ struct HistoryPanelDetailPane: View {
         let thumbnail = store.cachedThumbnail(for: item) ?? imageThumbnail
 
         ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(.primary.opacity(0.035))
-
             if let thumbnail {
                 Image(nsImage: thumbnail)
                     .resizable()
                     .scaledToFit()
-                    .padding(12)
+                    .padding(16)
             } else if imageLoadFailed {
                 ContentUnavailableView(
                     "图片无法预览",
@@ -234,7 +246,6 @@ struct HistoryPanelDetailPane: View {
                     .controlSize(.regular)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private func filePreview(_ fileURLs: [URL], copies: Set<Int>) -> some View {
@@ -242,7 +253,7 @@ struct HistoryPanelDetailPane: View {
             VStack(spacing: 0) {
                 ForEach(Array(fileURLs.enumerated()), id: \.offset) { index, url in
                     HStack(spacing: 12) {
-                        fileThumbnail(for: url)
+                        fileThumbnail(for: url).frame(width: 48, height: 42)
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text(url.lastPathComponent)
@@ -251,7 +262,7 @@ struct HistoryPanelDetailPane: View {
                             Text(url.deletingLastPathComponent().path)
                                 .truncationMode(.middle).help(url.path)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(colors.secondary)
                                 .lineLimit(1)
                         }
 
@@ -264,7 +275,7 @@ struct HistoryPanelDetailPane: View {
                                 panel.inspectFile(item, explicit: true)
                             }.controlSize(.small).help("检查这条记录的文件状态")
                         } else if status.uncertain.contains(index) {
-                            Text(copies.contains(index) ? "可用副本" : "暂无法确认").font(.caption).foregroundStyle(.secondary)
+                            Text(copies.contains(index) ? "可用副本" : "暂无法确认").font(.caption).foregroundStyle(colors.secondary)
                         } else if missing.contains(index) {
                             Text(copies.contains(index) ? "仅副本" : "已失效").font(.caption)
                                 .foregroundStyle(.orange)
@@ -278,11 +289,11 @@ struct HistoryPanelDetailPane: View {
                     }
                 }
             }
-            .padding(.horizontal, 14)
-            .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, column ? 0 : 16)
+            .padding(.vertical, 7)
         }
         .modifier(PanelScrollIndicator())
-        .task(id: item?.timestamp) {
+        .task(id: item?.previewKey) {
             fileThumbnails.removeAll()
             await loadFileThumbnails(for: fileURLs)
         }
@@ -306,9 +317,9 @@ struct HistoryPanelDetailPane: View {
 
     private func loadFileThumbnails(for fileURLs: [URL]) async {
         for url in fileURLs.prefix(12) where fileThumbnails[url.path] == nil {
-            guard !Task.isCancelled, let item, store.rows.contains(item) else { return }
+            guard let item, isCurrent(item) else { return }
             if let thumbnail = await FileThumbnailService.shared.thumbnail(for: url) {
-                guard !Task.isCancelled, store.rows.contains(item) else { return }
+                guard isCurrent(item) else { return }
                 fileThumbnails[url.path] = thumbnail
             }
         }
@@ -335,7 +346,7 @@ struct HistoryPanelDetailPane: View {
                     relativeTo: referenceDate
                 )
             )
-            .foregroundStyle(.secondary)
+            .foregroundStyle(colors.secondary)
         }
         .font(.caption)
     }
@@ -371,7 +382,7 @@ struct HistoryPanelDetailPane: View {
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.bordered)
-            .foregroundStyle(item.isFavorite ? Color.yellow : Color.secondary)
+            .foregroundStyle(item.isFavorite ? colors.favorite : colors.secondary)
             .help(item.isFavorite ? "取消收藏" : "收藏这条记录")
 
             Button(role: .destructive, action: onDelete) {
@@ -443,13 +454,18 @@ private extension ClipboardContentType {
         case .unknown: "questionmark.square"
         }
     }
+}
 
-    var tint: Color {
-        switch self {
-        case .text, .rtf: .accentColor
-        case .image: .purple
-        case .fileURL: .orange
-        case .unknown: .secondary
-        }
+private struct ReadingSurface: ViewModifier {
+    @Environment(\.panelColors) private var colors
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: enabled ? 13 : 0, style: .continuous)
+        content
+            .background(enabled ? colors.reading : .clear, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(enabled ? colors.border : .clear, lineWidth: 0.75)
+                .allowsHitTesting(false))
     }
 }

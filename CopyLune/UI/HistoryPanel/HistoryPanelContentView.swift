@@ -47,6 +47,9 @@ struct HistoryPanelContentView: View {
     let onBeginDrag: (HistoryRow, NSEvent, NSView) -> Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    private var colors: PanelColors { PanelColors(preferences.panelPalette, scheme: scheme, contrast: contrast) }
     @Environment(HistoryStore.self) private var store
 
     private var showsGrid: Bool {
@@ -79,6 +82,8 @@ struct HistoryPanelContentView: View {
             }
         }
         .frame(width: HistoryPanelLayout.width, height: HistoryPanelLayout.height)
+        .environment(\.panelColors, colors)
+        .tint(colors.accent)
         .environment(viewState)
         .environment(preferences)
         .onChange(of: preferences.previewMode) { viewState.previewOverride = nil }
@@ -155,7 +160,7 @@ struct HistoryPanelContentView: View {
                 Rectangle()
                     .fill(SpotlightTheme.separator)
                     .frame(width: HistoryPanelLayout.detailDividerWidth)
-                    .opacity(showsPreview ? 1 : 0)
+                    .opacity(showsPreview && preferences.previewLayout == .card ? 1 : 0)
             }
             .allowsHitTesting(showsPreview)
         }
@@ -164,8 +169,9 @@ struct HistoryPanelContentView: View {
 
     private var previewPane: some View {
         TimelineView(.everyMinute) { context in
+            let detail = selectedDetailItem
             HistoryPanelDetailPane(
-                item: selectedDetailItem,
+                item: detail,
                 referenceDate: context.date,
                 defaultCopyMode: preferences.defaultCopyMode,
                 onCopyDefault: {
@@ -190,6 +196,8 @@ struct HistoryPanelContentView: View {
                     }
                 }
             )
+            // Isolate all async preview state, including file status and Markdown mode, by content.
+            .id(detail.map { $0.id.uuidString + ":" + $0.previewKey })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.leading, HistoryPanelLayout.detailDividerWidth)
@@ -199,7 +207,7 @@ struct HistoryPanelContentView: View {
         let app = sourceApps.first { $0.id == viewState.selectedAppBundleID }
         return HStack(spacing: 8) {
             Button("全部应用", systemImage: "chevron.left") { viewState.openApp(nil) }
-                .buttonStyle(.plain).foregroundStyle(Color.accentColor).help("返回应用网格 (Esc)")
+                .buttonStyle(.plain).foregroundStyle(colors.accent).help("返回应用网格 (Esc)")
             if let app {
                 Image(nsImage: app.icon).resizable().frame(width: 22, height: 22)
                 Text(app.name).fontWeight(.medium).lineLimit(1)

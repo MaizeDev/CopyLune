@@ -16,6 +16,16 @@ struct IgnoredApplication: Codable, Hashable, Identifiable {
     }
 }
 
+enum PreviewLayout: String, CaseIterable {
+    case card, column
+    var title: String { self == .card ? "统一预览卡" : "整栏阅读" }
+}
+
+enum PanelPalette: String, CaseIterable {
+    case system, moonlight
+    var title: String { self == .system ? "跟随系统" : "月光蓝 · 石墨灰" }
+}
+
 enum PanelPreviewMode: String, CaseIterable {
     case automatic = "自动展开"
     case always = "始终显示"
@@ -50,6 +60,14 @@ final class AppPreferences {
             defaults.set(appIcon.rawValue, forKey: "appIcon")
             onAppIconChange?(appIcon)
         }
+    }
+
+    var previewLayout: PreviewLayout {
+        didSet { defaults.set(previewLayout.rawValue, forKey: "previewLayout") }
+    }
+
+    var panelPalette: PanelPalette {
+        didSet { defaults.set(panelPalette.rawValue, forKey: "panelPalette") }
     }
 
     var useGlass: Bool {
@@ -156,6 +174,8 @@ final class AppPreferences {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         appIcon = defaults.string(forKey: "appIcon").flatMap(AppIcon.init(rawValue:)) ?? .luneBlue
+        previewLayout = defaults.string(forKey: "previewLayout").flatMap(PreviewLayout.init) ?? .card
+        panelPalette = defaults.string(forKey: "panelPalette").flatMap(PanelPalette.init) ?? .moonlight
         useGlass = defaults.object(forKey: "useGlass") as? Bool ?? true
         nativeMultiSelect = defaults.object(forKey: "nativeMultiSelect") as? Bool ?? true
         previewMode = defaults.string(forKey: "previewMode").flatMap(PanelPreviewMode.init) ?? .automatic

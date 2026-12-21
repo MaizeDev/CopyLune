@@ -7,11 +7,13 @@ import AppKit
 import SwiftUI
 
 struct RichTextPreviewView: View {
+    @Environment(AppPreferences.self) private var preferences: AppPreferences?
     @State private var scrolling = PreviewScrollState()
     let attributedString: NSAttributedString
 
     var body: some View {
-        RichTextScrollView(attributedString: attributedString, scrolling: scrolling)
+        RichTextScrollView(attributedString: attributedString, scrolling: scrolling,
+                           horizontalInset: preferences?.previewLayout == .column ? 0 : 16)
             .overlay(alignment: .trailing) {
                 PanelScrollThumb(metrics: scrolling.metrics, onScroll: scrolling.scroll)
             }
@@ -21,6 +23,7 @@ struct RichTextPreviewView: View {
 private struct RichTextScrollView: NSViewRepresentable {
     let attributedString: NSAttributedString
     let scrolling: PreviewScrollState
+    let horizontalInset: CGFloat
 
     func makeCoordinator() -> Coordinator { Coordinator(scrolling: scrolling) }
 
@@ -31,7 +34,7 @@ private struct RichTextScrollView: NSViewRepresentable {
         textView.isEditable = false
         textView.isSelectable = false
         textView.drawsBackground = false
-        textView.textContainerInset = NSSize(width: 16, height: 16)
+        textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
         textView.textContainer?.containerSize = NSSize(
             width: 480,
@@ -55,10 +58,12 @@ private struct RichTextScrollView: NSViewRepresentable {
             return
         }
 
+        let inset = NSSize(width: horizontalInset, height: 16)
+        if textView.textContainerInset != inset { textView.textContainerInset = inset }
         let contentWidth = max(scrollView.contentSize.width, 1)
         textView.setFrameSize(NSSize(width: contentWidth, height: textView.frame.height))
         textView.textContainer?.containerSize = NSSize(
-            width: contentWidth,
+            width: max(1, contentWidth - horizontalInset * 2),
             height: CGFloat.greatestFiniteMagnitude
         )
 

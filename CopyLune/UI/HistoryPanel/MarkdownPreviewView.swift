@@ -29,11 +29,9 @@ struct MarkdownPreviewView: View {
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 .fixedSize()
-            }
+            }.padding(.top, 12).padding(.horizontal, 16)
 
             RichTextPreviewView(attributedString: displayedContent)
-                .background(.primary.opacity(0.035))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }
 

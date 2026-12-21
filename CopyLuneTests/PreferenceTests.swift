@@ -3,6 +3,31 @@ import XCTest
 
 @MainActor
 final class PreferenceTests: XCTestCase {
+    func testThemeChoicesPersistIndependentlyAndIgnoreUnknownOptions() throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = AppPreferences(defaults: defaults)
+        XCTAssertEqual(prefs.previewLayout, .card)
+        XCTAssertEqual(prefs.panelPalette, .moonlight)
+        prefs.previewMode = .never
+        for layout in PreviewLayout.allCases {
+            prefs.previewLayout = layout
+            for palette in PanelPalette.allCases {
+                prefs.panelPalette = palette
+                let restored = AppPreferences(defaults: defaults)
+                XCTAssertEqual(restored.previewLayout, layout)
+                XCTAssertEqual(restored.panelPalette, palette)
+                XCTAssertEqual(restored.previewMode, .never)
+            }
+        }
+        defaults.set("unknown", forKey: "panelPalette")
+        defaults.set("unknown", forKey: "previewLayout")
+        let restored = AppPreferences(defaults: defaults)
+        XCTAssertEqual(restored.panelPalette, .moonlight)
+        XCTAssertEqual(restored.previewLayout, .card)
+    }
+
     func testIconChoicesPersistAndUnknownValuesFallBack() throws {
         let name = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

@@ -2,6 +2,7 @@ import SwiftUI
 
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general = "通用"
+    case theme = "主题"
     case shortcuts = "快捷键"
     case history = "历史记录"
     case cleanup = "清理"
@@ -13,6 +14,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gearshape"
+        case .theme: "paintpalette"
         case .shortcuts: "command"
         case .history: "clock.arrow.circlepath"
         case .cleanup: "trash"
@@ -25,6 +27,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var iconColor: Color {
         switch self {
         case .general: .gray
+        case .theme: .teal
         case .shortcuts: .purple
         case .history: .blue
         case .cleanup: .orange
@@ -46,7 +49,7 @@ struct SettingsSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            group("使用体验", [.general, .shortcuts])
+            group("使用体验", [.general, .theme, .shortcuts])
             group("数据管理", [.history, .cleanup, .files])
             group("应用", [.privacy, .about])
             Spacer()

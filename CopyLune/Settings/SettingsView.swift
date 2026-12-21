@@ -60,6 +60,7 @@ struct SettingsView: View {
                 Form {
                     switch navigation.page {
                     case .general: generalSettings
+                    case .theme: themeSettings
                     case .shortcuts: ShortcutSettingsView()
                     case .history: historySettings
                     case .cleanup: cleanupSettings
@@ -205,12 +206,6 @@ struct SettingsView: View {
 
         AppIconPicker(selection: $preferences.appIcon)
 
-        Section("面板外观") {
-            Toggle(isOn: $preferences.useGlass) {
-                Text("液态玻璃")
-                Text("随系统切换深浅色。macOS 26 之前使用系统材质，减少透明度时使用实色。")
-            }
-        }
         Section {
             Picker("预览区", selection: $preferences.previewMode) {
                 ForEach(PanelPreviewMode.allCases, id: \.self) { mode in
@@ -227,6 +222,32 @@ struct SettingsView: View {
             }
         } header: { Text("记录多选") } footer: {
             Text("多选时单击记录切换选中状态，按 Delete 删除，Esc 退出。")
+        }
+    }
+
+    @ViewBuilder private var themeSettings: some View {
+        Section {
+            Picker("预览布局", selection: $preferences.previewLayout) {
+                ForEach(PreviewLayout.allCases, id: \.self) { layout in
+                    Text(layout.title).tag(layout)
+                }
+            }.pickerStyle(.segmented)
+        } header: { Text("阅读方式") } footer: {
+            Text(preferences.previewLayout == .card
+                 ? "只有内容放在卡片内，来源和时间显示在卡片下方。"
+                 : "整个预览栏使用同一底色，来源和时间移到标题下方。")
+        }
+
+        Section("面板外观") {
+            Picker("配色", selection: $preferences.panelPalette) {
+                ForEach(PanelPalette.allCases, id: \.self) { palette in
+                    Text(palette.title).tag(palette)
+                }
+            }.pickerStyle(.segmented)
+            Toggle(isOn: $preferences.useGlass) {
+                Text("液态玻璃")
+                Text("随系统切换深浅色。macOS 26 之前使用系统材质，减少透明度时使用实色。")
+            }
         }
     }
 

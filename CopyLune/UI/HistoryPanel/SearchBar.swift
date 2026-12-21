@@ -6,6 +6,7 @@
 import SwiftUI
 
 struct SearchBar: View {
+    @Environment(\.panelColors) private var colors
 
     @Binding
     var text: String
@@ -21,13 +22,13 @@ struct SearchBar: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(SpotlightTheme.secondary)
+                    .foregroundStyle(colors.secondary)
 
                 TextField(
                     "",
                     text: $text,
                     prompt: Text(searchingApps ? "搜索应用" : "搜索剪贴板历史")
-                        .foregroundStyle(SpotlightTheme.secondary)
+                        .foregroundStyle(colors.secondary)
                 )
                 .textFieldStyle(.plain)
                 .focused($isFocused)
@@ -43,7 +44,7 @@ struct SearchBar: View {
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel("清除搜索")
-                    .foregroundStyle(SpotlightTheme.secondary)
+                    .foregroundStyle(colors.secondary)
                     .buttonStyle(.plain)
                     .help("清除搜索")
                 }

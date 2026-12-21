@@ -4,6 +4,8 @@ struct SpotlightFilterBar: View {
     let panel: HistoryPanelViewState
     private static let types: [HistoryPanelTypeFilter] = [.text, .image, .link, .file, .app]
 
+    @Environment(\.panelColors) private var colors
+
     var body: some View {
         let favorites = panel.selectedSection == .favorites
         HStack(spacing: 8) {
@@ -29,10 +31,10 @@ struct SpotlightFilterBar: View {
                 Text(title).lineLimit(1)
             }
             .font(SpotlightTheme.chipFont)
-            .foregroundStyle(selected ? Color.primary : SpotlightTheme.secondary)
+            .foregroundStyle(selected ? colors.ink : colors.secondary)
             .frame(maxWidth: .infinity)
             .frame(height: SpotlightTheme.chipHeight)
-            .background(selected ? SpotlightTheme.chipSelected : SpotlightTheme.chipFill,
+            .background(selected ? colors.chipSelected : SpotlightTheme.chipFill,
                         in: RoundedRectangle(cornerRadius: SpotlightTheme.chipRadius, style: .continuous))
             .contentShape(Rectangle())
         }

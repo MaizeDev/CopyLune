@@ -28,6 +28,8 @@ struct HistoryPanelListRow: View {
     @State private var status = FileAvailability()
     private var missing: Set<Int> { status.missing }
 
+    @Environment(\.panelColors) private var colors
+
     var body: some View {
         HStack(spacing: 14) {
             leadingVisual
@@ -36,20 +38,20 @@ struct HistoryPanelListRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if item.isPinned {
-                        Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Color.accentColor)
+                        Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(colors.accent)
                     }
                     Text(title)
                         .font(SpotlightTheme.titleFont)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(colors.ink)
                         .lineLimit(1)
                     if item.isFavorite {
-                        Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(.yellow)
+                        Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(colors.favorite)
                     }
                 }
 
                 Text(summary)
                     .font(SpotlightTheme.subtitleFont)
-                    .foregroundStyle(!missing.isEmpty ? .orange : SpotlightTheme.secondary)
+                    .foregroundStyle(!missing.isEmpty ? .orange : colors.secondary)
                     .lineLimit(1)
                     .truncationMode(item.originalURLs.isEmpty || !missing.isEmpty ? .tail : .middle)
                     .help(displayPath ?? summary)
@@ -60,7 +62,7 @@ struct HistoryPanelListRow: View {
                     Text(HistoryRelativeTimeFormatter.string(from: item.timestamp, relativeTo: referenceDate))
                 }
                 .font(.system(size: 11))
-                .foregroundStyle(SpotlightTheme.tertiary)
+                .foregroundStyle(colors.secondary)
                 .lineLimit(1)
             }
 
@@ -69,7 +71,7 @@ struct HistoryPanelListRow: View {
             if !isMultiSelecting, let shortcutNumber {
                 Text("⌘\(shortcutNumber)")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(SpotlightTheme.tertiary)
+                    .foregroundStyle(colors.secondary)
                     .frame(width: 24)
             }
         }
@@ -78,11 +80,11 @@ struct HistoryPanelListRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: SpotlightTheme.rowRadius, style: .continuous)
-                .fill(isSelected ? SpotlightTheme.rowSelected : isHovered ? SpotlightTheme.rowHover : .clear)
+                .fill(isSelected ? colors.rowSelected : isHovered ? SpotlightTheme.rowHover : .clear)
         }
         .overlay {
             if isCursor && isMultiSelecting {
-                RoundedRectangle(cornerRadius: SpotlightTheme.rowRadius).strokeBorder(Color.accentColor, lineWidth: 1)
+                RoundedRectangle(cornerRadius: SpotlightTheme.rowRadius).strokeBorder(colors.accent, lineWidth: 1)
             }
         }
         .contentShape(Rectangle())

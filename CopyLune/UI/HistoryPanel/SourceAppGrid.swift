@@ -28,6 +28,8 @@ struct SourceAppGrid: View {
     @State private var hovered: String?
     static let columnCount = 5
 
+    @Environment(\.panelColors) private var colors
+
     var body: some View {
         let apps = SourceApp.grouped(panel.selectedSection.rows(in: store.rows), query: panel.searchText)
         ScrollViewReader { proxy in
@@ -41,7 +43,7 @@ struct SourceAppGrid: View {
                                 Text("\(app.count) 条").font(.caption).foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity).padding(.vertical, 9)
-                            .background(selection == app.id ? SpotlightTheme.rowSelected : hovered == app.id ? SpotlightTheme.rowHover : .clear,
+                            .background(selection == app.id ? colors.rowSelected : hovered == app.id ? SpotlightTheme.rowHover : .clear,
                                         in: RoundedRectangle(cornerRadius: 16))
                             .contentShape(Rectangle())
                         }

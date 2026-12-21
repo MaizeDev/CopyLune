@@ -124,6 +124,32 @@ final class PanelRenderTests: XCTestCase {
         XCTAssertEqual(state.selectedItemID, store.rows.first?.id)
     }
 
+    func testRichPreviewIgnoresSourcePageColorButKeepsFormatting() async throws {
+        let original = NSMutableAttributedString(string: "Hello World", attributes: [
+            .font: NSFont.boldSystemFont(ofSize: 22), .foregroundColor: NSColor.white,
+            .backgroundColor: NSColor.black
+        ])
+        let range = NSRange(location: 0, length: original.length)
+        for partial in [false, true] {
+            if partial {
+                original.removeAttribute(.backgroundColor, range: range)
+                original.addAttribute(.backgroundColor, value: NSColor.yellow, range: NSRange(location: 0, length: 5))
+            }
+            let data = try XCTUnwrap(original.rtf(from: range, documentAttributes: [.backgroundColor: NSColor.black]))
+            let preview = await RichTextPreviewConverter.convert(primaryType: .rtf, primaryData: data, formats: [])
+            let text = try XCTUnwrap(preview?.attributedString)
+            XCTAssertEqual(text.string, original.string)
+            XCTAssertEqual(text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, .labelColor)
+            XCTAssertNil(text.attribute(.backgroundColor, at: 8, effectiveRange: nil))
+            let font = try XCTUnwrap(text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+            XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.bold))
+            if partial {
+                let highlight = try XCTUnwrap(text.attribute(.backgroundColor, at: 0, effectiveRange: nil) as? NSColor)
+                XCTAssertEqual(highlight.alphaComponent, 0.22, accuracy: 0.01)
+            }
+        }
+    }
+
     func testPreviewHidesSystemScrollerAndResetsOnChange() async throws {
         let preview = RichTextPreviewView(attributedString: NSAttributedString(
             string: String(repeating: "预览中保留当前阅读位置\n", count: 300)
@@ -326,6 +352,17 @@ final class PanelRenderTests: XCTestCase {
         prefs.useGlass = false
         prefs.previewMode = .always
         try check(panel, size, "detail")
+        state.selectedTypeFilter = .all
+        state.selectedItemID = store.rows.first { $0.type == .text }?.id
+        for layout in PreviewLayout.allCases {
+            prefs.previewLayout = layout
+            for palette in PanelPalette.allCases {
+                prefs.panelPalette = palette
+                let key = "\(layout.rawValue)-\(palette.rawValue)"
+                try check(panel, size, key)
+                try check(panel, size, "dark-" + key)
+            }
+        }
         state.selectedTypeFilter = .app
         try check(panel, size, "apps")
         let cleanup = InvalidCleanup(manager: HistoryManager(modelContainer: container))
