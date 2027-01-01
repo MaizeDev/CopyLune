@@ -398,6 +398,19 @@ final class HistoryManager {
 
     // MARK: - Restore
 
+    enum RestoreFailure: LocalizedError, Equatable {
+        case pins, save
+
+        var errorDescription: String? {
+            switch self {
+            case .pins: "恢复后会超过 3 条固定记录。请先取消部分固定，再重试撤销。"
+            case .save: "恢复失败，已保留撤销记录，请重试。"
+            }
+        }
+    }
+
+    private(set) var restoreFailure: RestoreFailure?
+
     /// 用删除前的副本恢复一条记录。
     @discardableResult
     func restore(snapshot: HistoryItemSnapshot) -> Bool {
@@ -405,17 +418,33 @@ final class HistoryManager {
     }
 
     /// Commit the whole gesture before publishing any of the restored rows.
-    func restore(snapshots: [HistoryItemSnapshot]) -> Bool {
-        guard !snapshots.isEmpty else { return false }
+    func restore(snapshots: [HistoryItemSnapshot],
+                 save: (ModelContext) throws -> Void = { try $0.save() }) -> Bool {
+        restoreFailure = nil
+        guard initialLoadSucceeded, !snapshots.isEmpty, !modelContext.hasChanges else {
+            restoreFailure = .save
+            return false
+        }
         do {
+            let pinnedCount = try modelContext.fetchCount(
+                FetchDescriptor<HistoryItem>(predicate: #Predicate { $0.isPinned }))
+            var additionalPins = Set<String>()
+            for snapshot in snapshots where snapshot.isPinned {
+                if try fetchItem(contentHash: snapshot.contentHash)?.isPinned != true {
+                    additionalPins.insert(snapshot.contentHash)
+                }
+            }
+            guard pinnedCount + additionalPins.count <= Self.maximumPinnedItemCount else {
+                restoreFailure = .pins
+                return false
+            }
+
             var restored: [HistoryItem] = []
-            var changedPinnedIDs: [UUID] = []
             for snapshot in snapshots {
                 // Merge flags into a newer copy without overwriting its data or timestamp.
                 let existing = try fetchItem(contentHash: snapshot.contentHash)
                 let item = existing ?? snapshot.makeItem()
                 if snapshot.isPinned && existing?.isPinned != true {
-                    changedPinnedIDs += try trimPinnedItems(keeping: Self.maximumPinnedItemCount - 1)
                     item.isPinned = true
                     item.pinnedAt = snapshot.pinnedAt ?? .now
                 }
@@ -426,11 +455,11 @@ final class HistoryManager {
                 if existing == nil { modelContext.insert(item) }
                 restored.append(item)
             }
-            try modelContext.save()
-            store.refresh(ids: changedPinnedIDs)
+            try save(modelContext)
             for item in restored { store.upsert(item) }
             return true
         } catch {
+            restoreFailure = .save
             historyLogger.error(
                 "恢复剪贴板记录失败：\(error.localizedDescription, privacy: .private)"
             )

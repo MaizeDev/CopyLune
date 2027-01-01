@@ -276,6 +276,18 @@ final class HistoryPanelViewState {
         undoStack.removeAll()
     }
 
+    /// 恢复整组删除；失败时放回原组并重新给出撤销窗口。
+    func restoreUndoGroup(using restore: ([HistoryItemSnapshot]) -> Bool,
+                          failureMessage: () -> String) -> [HistoryItemSnapshot]? {
+        guard let snapshots = popUndoGroup() else { return nil }
+        guard restore(snapshots) else {
+            offerUndo(for: snapshots)
+            showNotice(failureMessage())
+            return nil
+        }
+        return snapshots
+    }
+
     /// 取出最近一次删除的副本。取出后由调用方负责恢复。
     func popUndoGroup() -> [HistoryItemSnapshot]? {
         guard let snapshot = undoStack.popLast() else {

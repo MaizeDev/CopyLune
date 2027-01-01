@@ -481,18 +481,13 @@ final class HistoryPanel: NSPanel {
     /// 恢复最近一次删除的记录。没有可恢复的记录时返回 false。
     @discardableResult
     private func performUndoDelete() -> Bool {
-        guard let snapshots = viewState.popUndoGroup() else {
-            return false
-        }
+        guard viewState.undoCount > 0 else { return false }
+        guard let snapshots = viewState.restoreUndoGroup(using: onRestore, failureMessage: {
+            viewState.cleanup?.manager.restoreFailure?.localizedDescription
+                ?? HistoryManager.RestoreFailure.save.localizedDescription
+        }) else { return true }
 
-        guard onRestore(snapshots) else {
-            // 恢复失败，把副本放回去，让用户还能再试一次。
-            viewState.offerUndo(for: snapshots)
-            viewState.showNotice("恢复失败：记录可能已被清理。")
-            return false
-        }
-
-        return true
+        return !snapshots.isEmpty
     }
 
     // MARK: - Configuration
