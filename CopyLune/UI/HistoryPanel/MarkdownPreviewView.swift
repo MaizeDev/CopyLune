@@ -88,7 +88,8 @@ struct MarkdownPreviewView: View {
                 ))
             }
 
-            let inline = parseInline(renderedLine)
+            // Fenced code is literal text, including Markdown markers and escapes.
+            let inline = inCodeFence ? NSAttributedString(string: renderedLine) : parseInline(renderedLine)
             let lineText = NSMutableAttributedString(attributedString: inline)
             lineText.enumerateAttribute(.font, in: NSRange(location: 0, length: lineText.length)) { value, range, _ in
                 let existing = value as? NSFont
