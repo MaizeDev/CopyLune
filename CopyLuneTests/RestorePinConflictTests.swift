@@ -97,6 +97,7 @@ final class RestorePinConflictTests: XCTestCase {
             XCTAssertEqual(retried?.map(\.id), snapshots.map(\.id))
             XCTAssertEqual(panel.undoCount, 0)
             XCTAssertNil(manager.restoreFailure)
+            XCTAssertNil(panel.noticeMessage)
             XCTAssertEqual(manager.store.rows.filter(\.isPinned).count, 3)
         }
     }
@@ -121,7 +122,23 @@ final class RestorePinConflictTests: XCTestCase {
             XCTAssertEqual(Set(manager.store.rows.map(\.id)), [survivingPin, newPin])
             XCTAssertNotNil(panel.restoreUndoGroup(using: { manager.restore(snapshots: $0) },
                 failureMessage: { XCTFail(); return "Unexpected failure" }))
+            XCTAssertNil(panel.noticeMessage)
             XCTAssertEqual(manager.store.rows.count, 4)
+        }
+    }
+
+    func testSuccessfulUndoDoesNotDismissANewerUnrelatedNotice() throws {
+        try withDeletedPins { manager, snapshots, _, newPin in
+            let panel = HistoryPanelViewState()
+            panel.offerUndo(for: snapshots)
+            manager.setPinned(true, id: newPin)
+            XCTAssertNil(panel.restoreUndoGroup(using: { manager.restore(snapshots: $0) },
+                failureMessage: { manager.restoreFailure!.localizedDescription }))
+            manager.setPinned(false, id: newPin)
+            panel.showNotice("An unrelated operation failed")
+            XCTAssertNotNil(panel.restoreUndoGroup(using: { manager.restore(snapshots: $0) },
+                failureMessage: { XCTFail(); return "Unexpected failure" }))
+            XCTAssertEqual(panel.noticeMessage, "An unrelated operation failed")
         }
     }
 }

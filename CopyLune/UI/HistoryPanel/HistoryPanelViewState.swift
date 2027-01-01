@@ -126,6 +126,7 @@ final class HistoryPanelViewState {
     /// 最近删除的记录副本，最后删除的在末尾。
     /// 几秒内没有新的删除或撤销，就会被清空，之后不能再撤销。
     private var undoStack: [[HistoryItemSnapshot]] = []
+    private var undoFailureNotice: String?
 
     private var commandSequence = 0
 
@@ -146,6 +147,7 @@ final class HistoryPanelViewState {
 
     func showNotice(_ message: String) {
         noticeDismissTask?.cancel()
+        undoFailureNotice = nil
         noticeMessage = message
 
         noticeDismissTask = Task { [weak self] in
@@ -282,9 +284,17 @@ final class HistoryPanelViewState {
         guard let snapshots = popUndoGroup() else { return nil }
         guard restore(snapshots) else {
             offerUndo(for: snapshots)
-            showNotice(failureMessage())
+            let message = failureMessage()
+            showNotice(message)
+            undoFailureNotice = message
             return nil
         }
+        if let undoFailureNotice, noticeMessage == undoFailureNotice {
+            noticeDismissTask?.cancel()
+            noticeDismissTask = nil
+            noticeMessage = nil
+        }
+        undoFailureNotice = nil
         return snapshots
     }
 
