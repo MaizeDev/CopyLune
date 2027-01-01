@@ -59,6 +59,12 @@ struct HistoryPanelContentView: View {
     private var showsPreview: Bool { viewState.showsPreview(preferences.previewMode) }
 
     var body: some View {
+        GeometryReader { geometry in
+            panelContent(size: geometry.size)
+        }
+    }
+
+    private func panelContent(size: CGSize) -> some View {
         SpotlightPanel {
             VStack(spacing: 0) {
                 SearchBar(
@@ -67,7 +73,12 @@ struct HistoryPanelContentView: View {
                     searchingApps: showsGrid
                 )
 
-                SpotlightFilterBar(panel: viewState)
+                ScrollView(.horizontal) {
+                    SpotlightFilterBar(panel: viewState)
+                        .frame(width: max(HistoryPanelLayout.contentWidth, size.width - 2 * SpotlightTheme.panelPadding))
+                }
+                .scrollIndicators(.hidden)
+                .fixedSize(horizontal: false, vertical: true)
                 // Hidden windows must not keep rebuilding the list or fetching previews on copy.
                 if !viewState.isPresented {
                     Spacer()
@@ -77,11 +88,13 @@ struct HistoryPanelContentView: View {
                     if viewState.selectedTypeFilter == .app {
                         appHeader
                     }
-                    records
+                    GeometryReader { geometry in
+                        records(size: geometry.size)
+                    }
                 }
             }
         }
-        .frame(width: HistoryPanelLayout.width, height: HistoryPanelLayout.height)
+        .frame(width: size.width, height: size.height)
         .environment(\.panelColors, colors)
         .tint(colors.accent)
         .environment(viewState)
@@ -121,8 +134,15 @@ struct HistoryPanelContentView: View {
         )
     }
 
-    private var records: some View {
-        HStack(spacing: 0) {
+    private func records(size: CGSize) -> some View {
+        let horizontal = size.width >= HistoryPanelLayout.contentWidth
+        let layout = horizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        let detailWidth = horizontal ? HistoryPanelLayout.detailWidth : size.width
+        let detailHeight = horizontal ? size.height : min(280, size.height * 0.55)
+        let listWidth = horizontal && showsPreview ? HistoryPanelLayout.focusedListWidth : size.width
+        let listHeight = !horizontal && showsPreview ? size.height - detailHeight : size.height
+
+        return layout {
             HistoryListView(
                 searchText: viewState.searchText,
                 section: viewState.selectedSection,
@@ -144,22 +164,24 @@ struct HistoryPanelContentView: View {
                 onFocusList: { viewState.focusList() }
             )
             .id(viewState.presentationID)
-            .frame(width: showsPreview ? HistoryPanelLayout.focusedListWidth : HistoryPanelLayout.contentWidth)
+            .frame(width: listWidth, height: listHeight)
 
-            // 保持预览排版宽度不变，避免展开时文字和底部按钮反复换行。
+            // 横向分栏保持预览宽度；窄窗口改为上下排列，避免操作按钮越界。
             ZStack(alignment: .trailing) {
                 if showsPreview {
-                    previewPane
-                        .frame(width: HistoryPanelLayout.detailWidth)
+                    previewPane(horizontal: horizontal)
+                        .frame(width: detailWidth, height: detailHeight)
                         .transition(.opacity)
                 }
             }
-            .frame(width: showsPreview ? HistoryPanelLayout.detailWidth : 0, alignment: .trailing)
+            .frame(width: horizontal && !showsPreview ? 0 : detailWidth,
+                   height: !horizontal && !showsPreview ? 0 : detailHeight, alignment: .trailing)
             .clipped()
-            .overlay(alignment: .leading) {
+            .overlay(alignment: horizontal ? .leading : .top) {
                 Rectangle()
                     .fill(SpotlightTheme.separator)
-                    .frame(width: HistoryPanelLayout.detailDividerWidth)
+                    .frame(width: horizontal ? HistoryPanelLayout.detailDividerWidth : nil,
+                           height: horizontal ? nil : HistoryPanelLayout.detailDividerWidth)
                     .opacity(showsPreview && preferences.previewLayout == .card ? 1 : 0)
             }
             .allowsHitTesting(showsPreview)
@@ -167,7 +189,7 @@ struct HistoryPanelContentView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: showsPreview ? 0.20 : 0.16), value: showsPreview)
     }
 
-    private var previewPane: some View {
+    private func previewPane(horizontal: Bool) -> some View {
         TimelineView(.everyMinute) { context in
             let detail = selectedDetailItem
             HistoryPanelDetailPane(
@@ -200,7 +222,7 @@ struct HistoryPanelContentView: View {
             .id(detail.map { $0.id.uuidString + ":" + $0.previewKey })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.leading, HistoryPanelLayout.detailDividerWidth)
+        .padding(horizontal ? .leading : .top, HistoryPanelLayout.detailDividerWidth)
     }
 
     private var appHeader: some View {
@@ -292,9 +314,10 @@ private struct BatchDeleteDialog: View {
                     Button("删除 \(prompt.ids.count) 条", role: .destructive) { panel.removeSelected(confirmed: prompt) }
                 }
             }
-            .padding(22).frame(width: 408)
+            .padding(22).frame(maxWidth: 408)
             .background(.regularMaterial, in: .rect(cornerRadius: 18))
             .shadow(color: .black.opacity(0.2), radius: 20, y: 6)
+            .padding(.horizontal, 16)
         }
     }
 }

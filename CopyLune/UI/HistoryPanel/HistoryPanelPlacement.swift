@@ -51,9 +51,11 @@ enum HistoryPanelPlacement {
         in bounds: NSRect
     ) -> NSRect {
         var result = frame
+        result.size.width = min(frame.width, bounds.width)
+        result.size.height = min(frame.height, bounds.height)
 
-        let maxX = max(bounds.minX, bounds.maxX - frame.width)
-        let maxY = max(bounds.minY, bounds.maxY - frame.height)
+        let maxX = max(bounds.minX, bounds.maxX - result.width)
+        let maxY = max(bounds.minY, bounds.maxY - result.height)
 
         result.origin.x = min(max(frame.origin.x, bounds.minX), maxX)
         result.origin.y = min(max(frame.origin.y, bounds.minY), maxY)

@@ -74,10 +74,11 @@ struct FileCleanupDialog: View {
                     }
                 }
             }
-            .padding(22).frame(width: 422)
+            .padding(22).frame(maxWidth: 422)
             .background(.regularMaterial, in: .rect(cornerRadius: 18))
             .overlay { RoundedRectangle(cornerRadius: 18).stroke(.separator, lineWidth: 0.5) }
             .shadow(color: .black.opacity(0.22), radius: 22, y: 8)
+            .padding(.horizontal, 16)
         }
         .onChange(of: cleanup.candidates) {
             if ready && !row.isProtected && !cleanup.deleting && !cleanup.candidates.contains(row) {

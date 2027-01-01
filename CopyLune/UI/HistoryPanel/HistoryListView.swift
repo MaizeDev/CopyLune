@@ -271,6 +271,9 @@ struct HistoryListView: View {
                     .padding(.bottom, 8)
                 }
                 .modifier(PanelScrollIndicator())
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { _, _ in
+                    if let selectedItemID { proxy.scrollTo(selectedItemID) }
+                }
                 .onChange(of: selectedItemID) {
                     guard let selectedItemID else { return }
                     proxy.scrollTo(selectedItemID)
@@ -398,6 +401,8 @@ struct HistoryListView: View {
     // MARK: - Selection
 
     private func reconcileSelection(in itemIDs: [UUID]) {
+        // A retiring layout can still deliver callbacks after the panel closes.
+        guard panel.isPresented else { return }
         if followsTopItem {
             selectedItemID = itemIDs.first
             return

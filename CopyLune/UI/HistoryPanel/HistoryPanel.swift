@@ -551,6 +551,7 @@ final class HistoryPanel: NSPanel {
 
         // 在玻璃材质和弹窗遮罩合成后统一裁切，让窗口阴影沿同一轮廓绘制。
         let host = NSHostingView(rootView: rootView)
+        host.sizingOptions = []
         host.wantsLayer = true
         host.layer?.cornerCurve = .continuous
         host.layer?.cornerRadius = SpotlightTheme.panelRadius
