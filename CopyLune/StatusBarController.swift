@@ -118,17 +118,19 @@ final class StatusBarController: NSObject {
 
     @objc private func openAbout() { onOpenSettings(.about) }
 
-    /// 根据是否暂停记录，更新菜单栏图标和菜单项标题。
+    /// 重新读取系统策略，让菜单、图标和辅助功能说明使用同一记录状态。
     func refreshAppearance() {
-        let isPaused = isRecordingPaused() || access.state != .started
+        access.refresh()
+        let status = access.recordingStatus(paused: isRecordingPaused())
+        let isPaused = !status.isRecording
 
-        pauseMenuItem.title = access.state != .started ? "开始记录…" : (isPaused ? "恢复记录" : "暂停记录")
+        pauseMenuItem.title = status.menuTitle
 
         guard let button = statusItem.button else {
             return
         }
 
-        let description = isPaused ? "贴月 CopyLune（已暂停记录）" : "贴月 CopyLune（正在记录）"
+        let description = status.accessibilityLabel
         button.image = AppIcon.menuImage(paused: isPaused) ?? NSImage(
             systemSymbolName: isPaused ? "pause.circle" : "doc.on.clipboard",
             accessibilityDescription: description
@@ -177,7 +179,10 @@ final class StatusBarController: NSObject {
 
     @objc
     private func toggleRecordingPaused() {
-        guard access.state == .started else {
+        // The policy may change while the menu is open. A denied read needs system
+        // settings, not a change to the user's independent pause preference.
+        access.refresh()
+        guard !access.recordingStatus(paused: isRecordingPaused()).opensPrivacySettings else {
             onOpenSettings(.privacy)
             return
         }

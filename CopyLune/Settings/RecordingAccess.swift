@@ -4,8 +4,43 @@ import Observation
 @MainActor @Observable
 final class RecordingAccess {
     enum State: String { case firstLaunch, deferred, started }
+    enum Status: Equatable {
+        case notStarted, paused, blocked, recording
+
+        var title: String {
+            switch self {
+            case .notStarted: "尚未开始"
+            case .paused: "已暂停，下次启动恢复"
+            case .blocked: "系统已阻止后台记录"
+            case .recording: "记录已开启"
+            }
+        }
+
+        var menuTitle: String {
+            switch self {
+            case .notStarted: "开始记录…"
+            case .paused: "恢复记录"
+            case .blocked: "允许剪贴板访问…"
+            case .recording: "暂停记录"
+            }
+        }
+
+        var accessibilityLabel: String {
+            switch self {
+            case .notStarted: "贴月 CopyLune（尚未开始记录）"
+            case .paused: "贴月 CopyLune（已暂停记录）"
+            case .blocked: "贴月 CopyLune（系统已阻止记录）"
+            case .recording: "贴月 CopyLune（正在记录）"
+            }
+        }
+
+        var isRecording: Bool { self == .recording }
+        var opensPrivacySettings: Bool { self == .notStarted || self == .blocked }
+    }
+
     private static let key = "recordingOnboarding.v1"
     private let defaults: UserDefaults
+    private let policyProvider: () -> NSPasteboard.AccessBehavior
     private(set) var state: State
     private(set) var policy: NSPasteboard.AccessBehavior = .default
     @ObservationIgnored var onStart: () -> Void = {}
@@ -17,8 +52,12 @@ final class RecordingAccess {
         defaults.set((upgrading ? State.started : .firstLaunch).rawValue, forKey: key)
     }
 
-    init(defaults: UserDefaults) {
+    init(
+        defaults: UserDefaults,
+        policyProvider: @escaping () -> NSPasteboard.AccessBehavior = { NSPasteboard.general.accessBehavior }
+    ) {
         self.defaults = defaults
+        self.policyProvider = policyProvider
         state = State(rawValue: defaults.string(forKey: Self.key) ?? "") ?? .firstLaunch
     }
 
@@ -35,8 +74,8 @@ final class RecordingAccess {
         onStart()
     }
 
-    func refresh(_ behavior: NSPasteboard.AccessBehavior = NSPasteboard.general.accessBehavior) {
-        policy = behavior
+    func refresh(_ behavior: NSPasteboard.AccessBehavior? = nil) {
+        policy = behavior ?? policyProvider()
     }
 
     var policyTitle: String {
@@ -50,8 +89,13 @@ final class RecordingAccess {
     }
 
     func status(paused: Bool) -> String {
-        if state != .started { return "尚未开始" }
-        if paused { return "已暂停，下次启动恢复" }
-        return policy == .alwaysDeny ? "系统已阻止后台记录" : "记录已开启"
+        recordingStatus(paused: paused).title
+    }
+
+    func recordingStatus(paused: Bool) -> Status {
+        if state != .started { return .notStarted }
+        // Restoring system access must not silently change the user's pause preference.
+        if policy == .alwaysDeny { return .blocked }
+        return paused ? .paused : .recording
     }
 }
