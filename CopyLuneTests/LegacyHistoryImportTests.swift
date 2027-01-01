@@ -176,6 +176,9 @@ extension LegacyHistoryImportTests {
         limit = 5
         do { _ = try await manager.importLegacyHistory(from: source, approval: (review, 10)); XCTFail() }
         catch LegacyImportError.pending {}
+        let pending = try JSONDecoder().decode(PendingImportLimit.self,
+            from: Data(contentsOf: PendingImportLimit.url(for: target)))
+        XCTAssertEqual(Set(try XCTUnwrap(pending.insertedIDs)), Set(manager.store.rows.map(\.id)))
         manager.cleanupIfNeeded()
         XCTAssertEqual(manager.store.rows.count, 8)
         let reopened = HistoryManager(modelContainer: db, maximumUnpinnedItemCount: { limit }, saveImportLimit: {
@@ -188,8 +191,9 @@ extension LegacyHistoryImportTests {
         XCTAssertEqual(again, 0)
         XCTAssertFalse(fm.fileExists(atPath: PendingImportLimit.url(for: target).path))
         try PendingImportLimit(insertedID: UUID(), limit: 25).stage(for: target)
-        _ = HistoryManager(modelContainer: db, saveImportLimit: { _ in XCTFail(); return false })
-        XCTAssertFalse(fm.fileExists(atPath: PendingImportLimit.url(for: target).path))
+        let uncertain = HistoryManager(modelContainer: db, saveImportLimit: { _ in XCTFail(); return false })
+        XCTAssertTrue(uncertain.limitRecoveryPending)
+        XCTAssertTrue(fm.fileExists(atPath: PendingImportLimit.url(for: target).path))
     }
 
     func testAvailablePresetsAndRejectedConcurrentImport() async throws {

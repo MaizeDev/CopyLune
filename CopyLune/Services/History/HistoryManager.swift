@@ -76,8 +76,11 @@ final class HistoryManager {
         do {
             let data = try Data(contentsOf: url)
             let receipt = try JSONDecoder().decode(PendingImportLimit.self, from: data)
-            if store.rows.contains(where: { $0.id == receipt.insertedID }),
-               saveImportLimit?(max(receipt.limit, maximumUnpinnedItemCount())) != true {
+            let evidenceIDs = receipt.evidenceIDs
+            // Absence is ambiguous: the save may not have committed, or its records
+            // may have been deleted later. Never discard the receipt in that case.
+            guard store.rows.contains(where: { evidenceIDs.contains($0.id) }),
+                  saveImportLimit?(max(receipt.limit, maximumUnpinnedItemCount())) == true else {
                 throw LegacyImportError.pending
             }
             try FileManager.default.removeItem(at: url)
@@ -123,7 +126,8 @@ final class HistoryManager {
             guard let approval, batch.review.options(from: HistoryRetention.countOptions).contains(approval.limit),
                   saveImportLimit != nil
             else { throw LegacyImportError.limit(batch.review) }
-            try PendingImportLimit(insertedID: first.id, limit: approval.limit).stage(for: storeURL)
+            try PendingImportLimit(insertedID: first.id, limit: approval.limit,
+                                   insertedIDs: batch.items.map(\.id)).stage(for: storeURL)
         }
         let imported = batch.items.map { $0.makeItem() }
         do {

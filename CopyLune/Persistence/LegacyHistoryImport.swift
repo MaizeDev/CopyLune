@@ -31,10 +31,20 @@ struct LegacyImportReview: Equatable, Identifiable {
     func options(from presets: [Int]) -> [Int] { presets.filter { $0 >= count } }
 }
 
-/// 在一次 SwiftData 保存前写入。重启时用该批次的新 ID 判断事务是否已提交。
+/// 在一次 SwiftData 保存前写入。整批 ID 避免首条记录删除后丢失提交证据。
+/// 旧凭据只有 insertedID；找不到提交证据时必须保留凭据并暂停清理。
 struct PendingImportLimit: Codable {
     let insertedID: UUID
     let limit: Int
+    let insertedIDs: [UUID]?
+
+    init(insertedID: UUID, limit: Int, insertedIDs: [UUID]? = nil) {
+        self.insertedID = insertedID
+        self.limit = limit
+        self.insertedIDs = insertedIDs
+    }
+
+    var evidenceIDs: Set<UUID> { Set((insertedIDs ?? []) + [insertedID]) }
 
     static func url(for store: URL) -> URL { store.appendingPathExtension("pending-limit") }
 
