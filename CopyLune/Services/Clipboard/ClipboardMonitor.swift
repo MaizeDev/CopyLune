@@ -280,7 +280,7 @@ final class ClipboardMonitor {
             processImage(changeCount: currentChangeCount, candidates: sourceCandidates, load: {
                 ClipboardImageFile.imageData(from: url)
             }) { monitor, data in
-                let bytes = data ?? monitor.pasteboard.data(forType: .png)
+                let bytes = data ?? monitor.readImage()?.data
                 if let bytes, !bytes.isEmpty {
                     monitor.captureImage(bytes, files: files, changeCount: currentChangeCount, candidates: sourceCandidates,
                                          declared: declaredBundleID, tool: imageTool, app: frontmostApplication,
