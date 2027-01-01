@@ -120,9 +120,7 @@ enum HistoryPanelKeyboard {
     private static func normalizedModifiers(
         _ modifiers: NSEvent.ModifierFlags
     ) -> NSEvent.ModifierFlags {
-        modifiers
-            .intersection(.deviceIndependentFlagsMask)
-            .subtracting([.capsLock, .numericPad, .function])
+        EditableClipboardShortcut.normalizedModifiers(modifiers)
     }
 
     private static func matches(
@@ -130,7 +128,8 @@ enum HistoryPanelKeyboard {
         keyCode: UInt16,
         modifiers: NSEvent.ModifierFlags
     ) -> Bool {
-        guard let shortcut = KeyboardShortcuts.getShortcut(for: name) else {
+        guard let shortcut = KeyboardShortcuts.getShortcut(for: name),
+              EditableClipboardShortcut.isSafeForUse(shortcut) else {
             return false
         }
 

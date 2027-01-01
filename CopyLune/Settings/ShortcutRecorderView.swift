@@ -216,7 +216,7 @@ final class ShortcutRecorderView: NSView {
             self.windowResignObserver = nil
         }
 
-        KeyboardShortcuts.enable(EditableClipboardShortcut.allCases.map(\.name))
+        EditableClipboardShortcut.enableSafeShortcuts()
 
         refreshDisplay()
     }
@@ -238,9 +238,7 @@ final class ShortcutRecorderView: NSView {
             return event
         }
 
-        let modifiers = event.modifierFlags
-            .intersection(.deviceIndependentFlagsMask)
-            .subtracting([.capsLock, .numericPad])
+        let modifiers = EditableClipboardShortcut.normalizedModifiers(event.modifierFlags)
 
         if modifiers.isEmpty {
             // Esc / Delete 的清除与取消操作。

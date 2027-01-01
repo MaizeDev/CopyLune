@@ -32,6 +32,7 @@ final class HotKeyManager {
             return
         }
 
+        EditableClipboardShortcut.enableSafeShortcuts()
         listenerTask = Task { [weak self] in
             let events = KeyboardShortcuts.events(
                 for: .toggleHistoryPanel

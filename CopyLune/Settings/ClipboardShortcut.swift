@@ -81,6 +81,10 @@ enum EditableClipboardShortcut: CaseIterable, Identifiable {
     func validate(
         _ shortcut: KeyboardShortcuts.Shortcut
     ) -> KeyboardShortcuts.ValidationResult {
+        guard Self.hasRequiredModifiers(shortcut.modifiers) else {
+            return .disallow(reason: "请同时按下 ⌘、⌥ 或 ⌃；仅使用 Shift 或 Fn 会干扰文字输入和列表选择。")
+        }
+
         if shortcut.isTakenBySystem {
             return .disallow(
                 reason: "这个快捷键已被 macOS 使用，请换一个组合，或先到“系统设置 › 键盘 › 键盘快捷键”中修改。"
@@ -113,6 +117,34 @@ enum EditableClipboardShortcut: CaseIterable, Identifiable {
     @MainActor
     static func resetAll() {
         KeyboardShortcuts.reset(allCases.map(\.name))
+        enableSafeShortcuts()
+    }
+
+    static func normalizedModifiers(_ modifiers: NSEvent.ModifierFlags) -> NSEvent.ModifierFlags {
+        modifiers.intersection(.deviceIndependentFlagsMask)
+            .subtracting([.capsLock, .numericPad, .function])
+    }
+
+    private static func hasRequiredModifiers(_ modifiers: NSEvent.ModifierFlags) -> Bool {
+        !normalizedModifiers(modifiers).intersection([.command, .option, .control]).isEmpty
+    }
+
+    /// Also protect input from invalid shortcuts saved by an older version, without changing preferences.
+    static func isSafeForUse(_ shortcut: KeyboardShortcuts.Shortcut) -> Bool {
+        hasRequiredModifiers(shortcut.modifiers)
+            && !isReservedTextEditingShortcut(shortcut)
+            && !isReservedPanelShortcut(shortcut)
+    }
+
+    @MainActor
+    static func enableSafeShortcuts() {
+        for shortcut in allCases {
+            if let value = KeyboardShortcuts.getShortcut(for: shortcut.name), isSafeForUse(value) {
+                KeyboardShortcuts.enable(shortcut.name)
+            } else {
+                KeyboardShortcuts.disable(shortcut.name)
+            }
+        }
     }
 
     /// 搜索框和系统文字编辑里约定俗成的快捷键。
@@ -124,9 +156,7 @@ enum EditableClipboardShortcut: CaseIterable, Identifiable {
             return false
         }
 
-        let modifiers = shortcut.modifiers.intersection(
-            .deviceIndependentFlagsMask
-        )
+        let modifiers = normalizedModifiers(shortcut.modifiers)
         let normalized = KeyboardShortcuts.Shortcut(
             key,
             modifiers: modifiers
@@ -150,9 +180,7 @@ enum EditableClipboardShortcut: CaseIterable, Identifiable {
     private static func isReservedPanelShortcut(
         _ shortcut: KeyboardShortcuts.Shortcut
     ) -> Bool {
-        let modifiers = shortcut.modifiers.intersection(
-            .deviceIndependentFlagsMask
-        )
+        let modifiers = normalizedModifiers(shortcut.modifiers)
         guard let key = shortcut.key else {
             return false
         }
