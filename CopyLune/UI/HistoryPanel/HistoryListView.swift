@@ -119,10 +119,13 @@ struct HistoryListView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
-            reconcileSelection(in: visibleIDs)
+            if !pending { reconcileSelection(in: visibleIDs) }
         }
         .onChange(of: visibleIDs) { old, current in
-            if !pending && panel.selection.active { panel.selection.reconcile(with: current) }
+            // 等待时的空列表只是占位；同条件的版本刷新应保留原选择，
+            // 直到新结果完成后，再按实际可见 ID 校准。
+            guard !pending else { return }
+            if panel.selection.active { panel.selection.reconcile(with: current) }
             if !followsTopItem, let selectedItemID, !current.contains(selectedItemID),
                let index = old.firstIndex(of: selectedItemID) {
                 let remaining = Set(current)
@@ -132,7 +135,11 @@ struct HistoryListView: View {
             reconcileSelection(in: current)
         }
         .onChange(of: pending) {
-            if !pending && visibleIDs.isEmpty { panel.cancelMultiSelection() }
+            // 等待占位与最终空结果的 ID 都是 []，不会触发上面的 onChange。
+            if !pending && visibleIDs.isEmpty {
+                panel.cancelMultiSelection()
+                reconcileSelection(in: visibleIDs)
+            }
         }
         .onChange(of: searchText) {
             // 搜索词变化（输入或清空）后，高亮回到第一条结果。
